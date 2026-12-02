@@ -207,8 +207,17 @@ export async function POST(req: NextRequest) {
         // Attendance handoff WITHOUT duplicate deductions:
         // If cycle exists, use exact payableDays / scheduledWorkingDays; never deduct LWP twice!
         const attSummary = targetCycle?.employeeSummaries?.find((s: any) => s.empCode === empCode);
-        const scheduledDays = attSummary ? Number(attSummary.scheduledWorkingDays || 26) : 26;
-        const payableDays = attSummary ? Number(attSummary.payableDays ?? scheduledDays) : scheduledDays;
+        const hasCycleActivity =
+          Boolean(body.cycleId) ||
+          Boolean(
+            attSummary &&
+              Number(attSummary.presentDays || 0) +
+                Number(attSummary.halfDays || 0) +
+                Number(attSummary.approvedLeaveDays || 0) >
+                0
+          );
+        const scheduledDays = hasCycleActivity && attSummary ? Number(attSummary.scheduledWorkingDays || 26) : 26;
+        const payableDays = hasCycleActivity && attSummary ? Number(attSummary.payableDays ?? scheduledDays) : scheduledDays;
         const dailyRate = scheduledDays > 0 ? monthlyBasic / scheduledDays : 0;
         const earnedBasic = Number((dailyRate * payableDays).toFixed(2));
         const attendanceAdjustment = Number((monthlyBasic - earnedBasic).toFixed(2));

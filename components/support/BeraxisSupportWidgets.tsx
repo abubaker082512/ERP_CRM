@@ -168,6 +168,7 @@ export default function BeraxisSupportWidgets() {
             pathname === "/discuss" ||
             pathname!.startsWith("/discuss/") ||
             pathname!.startsWith("/appointments/book/") ||
+            pathname!.startsWith("/buyer-portal") ||
             pathname!.startsWith("/f/"));
 
     if (isFullScreenOps) {

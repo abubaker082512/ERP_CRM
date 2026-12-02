@@ -179,6 +179,7 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
         pathname.startsWith('/presentation') ||
         pathname.startsWith('/launch-creatives') ||
         pathname.startsWith('/appointments/book') ||
+        pathname.startsWith('/buyer-portal') ||
         pathname.startsWith('/recruitment/apply');
 
     if (isPublic) {
@@ -356,6 +357,7 @@ export default function GalaxyAppShell({ children }: { children: React.ReactNode
         cleanPath.startsWith('/meet') || 
         cleanPath.startsWith('/f/') || 
         cleanPath.startsWith('/appointments/book') ||
+        cleanPath.startsWith('/buyer-portal') ||
         cleanPath.startsWith('/recruitment/apply');
 
     if (isPublicMarketingPage) {
@@ -363,7 +365,7 @@ export default function GalaxyAppShell({ children }: { children: React.ReactNode
             <BranchProvider>
                 <NotificationProvider>
                     {children}
-                    {mounted && !cleanPath.startsWith('/meet') && !cleanPath.startsWith('/appointments/book') && (
+                    {mounted && !cleanPath.startsWith('/meet') && !cleanPath.startsWith('/appointments/book') && !cleanPath.startsWith('/buyer-portal') && (
                         <BeraxisSupportWidgets />
                     )}
                 </NotificationProvider>
