@@ -117,6 +117,7 @@ const allApps = [
     // CRM, Call Center & Growth
     { name: "CRM", icon: Target, color: "bg-cyan-600", href: "/crm" },
     { name: "Call Center", icon: PhoneCall, color: "bg-sky-600", href: "/call-center" },
+    { name: "Buyer Portal", icon: ShieldCheck, color: "bg-teal-600", href: "/buyer-portal" },
     { name: "Public Forms", icon: ClipboardList, color: "bg-violet-600", href: "/forms" },
     { name: "Leads Pool", icon: Globe, color: "bg-cyan-500", href: "/crm/leads-pool", paidOnly: true },
     { name: "Contacts", icon: Users, color: "bg-purple-500", href: "/contacts" },

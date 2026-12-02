@@ -578,23 +578,27 @@ export const GLOBAL_INDUSTRIES: IndustryArchetype[] = [
     ],
     defaultModules: [
       "/call-center",
+      "/buyer-portal",
+      "/employees",
+      "/attendances",
+      "/payroll",
+      "/accounting",
+      "/team",
+      "/approvals",
       "/forms",
       "/crm",
       "/spreadsheets",
       "/helpdesk",
       "/contacts",
-      "/team",
-      "/approvals",
-      "/attendances",
-      "/payroll",
       "/reports",
       "/crm/leads-pool"
     ],
     specializedRoutes: [
-      { name: "Call Center & Lead Sheet", href: "/call-center", icon: "PhoneCall" },
-      { name: "Public Lead Forms", href: "/forms", icon: "ClipboardList" },
-      { name: "CRM Pipeline", href: "/crm", icon: "Target" },
-      { name: "Sheets (Excel)", href: "/spreadsheets", icon: "FileSpreadsheet" }
+      { name: "Call Center & Dialer", href: "/call-center", icon: "PhoneCall" },
+      { name: "Buyer Portal & IO/SLAs", href: "/buyer-portal", icon: "ShieldCheck" },
+      { name: "HRMS & Probation", href: "/employees", icon: "Users" },
+      { name: "ZKTeco Shift Attendance", href: "/attendances", icon: "Clock" },
+      { name: "Public Lead Forms", href: "/forms", icon: "ClipboardList" }
     ],
     defaultDepartments: [
       "Outbound Sales & Telemarketing",
