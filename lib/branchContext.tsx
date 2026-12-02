@@ -77,6 +77,7 @@ export const MODULE_NAME_TO_HREF: Record<string, string> = {
   "To do": "/todo",
   "Team": "/team",
   "Call Center": "/call-center",
+  "Buyer Portal": "/buyer-portal",
   "Public Forms": "/forms",
   "Dashboards": "/dashboard",
   "Website": "/website",
@@ -302,12 +303,33 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
       if (savedBranchesStr) {
         const parsed = JSON.parse(savedBranchesStr);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setBranches(parsed);
+          // Auto-backfill newly shipped default modules (e.g. /buyer-portal, /employees, /accounting) onto already-created paid industry branches
+          let migrated = false;
+          const upgradedBranches = parsed.map((b: BusinessBranch) => {
+            if (resolvedPlan !== "free" && b.industryId) {
+              const indDef = getIndustryById(b.industryId);
+              if (indDef?.defaultModules?.length) {
+                const currentSet = new Set(b.enabledModules || []);
+                const missing = indDef.defaultModules.filter((m) => !currentSet.has(m));
+                if (missing.length > 0) {
+                  migrated = true;
+                  return { ...b, enabledModules: [...(b.enabledModules || []), ...missing] };
+                }
+              }
+            }
+            return b;
+          });
+          if (migrated) {
+            try {
+              localStorage.setItem(branchesKey, JSON.stringify(upgradedBranches));
+            } catch {}
+          }
+          setBranches(upgradedBranches);
           const savedActiveId = localStorage.getItem(activeIdKey);
           const chosenId =
-            savedActiveId && parsed.some((b: BusinessBranch) => b.id === savedActiveId)
+            savedActiveId && upgradedBranches.some((b: BusinessBranch) => b.id === savedActiveId)
               ? savedActiveId
-              : parsed[0].id;
+              : upgradedBranches[0].id;
           setActiveBranchIdState(chosenId);
           localStorage.setItem("beraxis_active_branch_id", chosenId);
           return;
@@ -868,6 +890,24 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
     ];
     if (CORE_OFFICE_MODULES.some(m => moduleHref === m || moduleHref.startsWith(`${m}/`))) {
       return true;
+    }
+
+    // Ensure already-created Call Center workspaces automatically unlock newly shipped Call Center & HRMS modules
+    if (
+      activeBranch.industryId === "call_center" ||
+      activeBranch.enabledModules.includes("/call-center")
+    ) {
+      const CALL_CENTER_AUTO_MODULES = [
+        "/call-center",
+        "/buyer-portal",
+        "/employees",
+        "/attendances",
+        "/payroll",
+        "/accounting",
+      ];
+      if (CALL_CENTER_AUTO_MODULES.some(m => moduleHref === m || moduleHref.startsWith(`${m}/`))) {
+        return true;
+      }
     }
 
     return activeBranch.enabledModules.some(m => moduleHref === m || moduleHref.startsWith(`${m}/`));
