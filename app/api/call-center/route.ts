@@ -182,7 +182,8 @@ export async function GET(req: NextRequest) {
 
   const viewerEmail = (searchParams.get("viewer_email") || email || "").trim().toLowerCase() || undefined;
   const viewerRole = searchParams.get("viewer_role") || undefined;
-  const { ctx } = await resolveViewerAccess(clusterId, viewerEmail, viewerRole);
+  const assignedOnly = searchParams.get("assigned_only") === "1";
+  const { ctx, members } = await resolveViewerAccess(clusterId, viewerEmail, viewerRole);
   if (ctx.isDeactivated) {
     return NextResponse.json({ success: false, error: "DEACTIVATED_ACCOUNT" }, { status: 403 });
   }
@@ -207,20 +208,67 @@ export async function GET(req: NextRequest) {
     ...(Array.isArray(leads) ? leads : []),
   ];
 
+  // Helper to resolve a member by email or display name for 7-level hierarchy privacy
+  const findMemberByRef = (ref?: string) => {
+    const clean = (ref || "").trim().toLowerCase();
+    if (!clean || clean === "unassigned") return undefined;
+    return members.find(
+      (m) =>
+        m.email.toLowerCase() === clean ||
+        m.name.toLowerCase() === clean ||
+        m.email.split("@")[0].toLowerCase() === clean
+    );
+  };
+
+  const isMemberInViewerScope = (ref?: string, allowUnassignedPool = false) => {
+    if (ctx.scope === "company" || ctx.scope === "multi_company") return true;
+    const clean = (ref || "").trim().toLowerCase();
+    if ((!clean || clean === "unassigned") && allowUnassignedPool) return true;
+    const targetMember = findMemberByRef(clean);
+    if (ctx.scope === "own") {
+      return (
+        clean === ctx.email ||
+        clean === (ctx.member?.name || "").toLowerCase() ||
+        (targetMember && targetMember.email.toLowerCase() === ctx.email)
+      );
+    }
+    if (!targetMember) return false;
+    if (ctx.scope === "team") {
+      return (
+        (Boolean(ctx.member?.teamName) && targetMember.teamName === ctx.member?.teamName) ||
+        targetMember.reportsToId === ctx.member?.id ||
+        targetMember.email.toLowerCase() === ctx.email
+      );
+    }
+    if (ctx.scope === "department") {
+      return Boolean(ctx.member?.department) && targetMember.department === ctx.member?.department;
+    }
+    if (ctx.scope === "office") {
+      return Boolean(ctx.member?.officeName) && targetMember.officeName === ctx.member?.officeName;
+    }
+    return false;
+  };
+
+  const visibleLeads = mergedLeads.filter((l) =>
+    isMemberInViewerScope(l.assignedTo, !assignedOnly && ctx.scope !== "own")
+  );
+
+  const visibleTransfers = transfers.filter(
+    (t) => isMemberInViewerScope(t.fronterAgent) || isMemberInViewerScope(t.closerAgent)
+  );
+
+  const visiblePolicies = policies.filter((p) => isMemberInViewerScope(p.closerAgent));
+
   // Commercial rate masking for agents on campaigns
   const maskedCampaigns = (Array.isArray(campaigns) ? campaigns : []).map((c) =>
     maskSensitiveFields(c, ctx, { maskCommercialRates: true })
   );
 
-  // Agents see only their own QA evaluations; QA/HR/Admin/Supervisors see appropriate records
+  // Agents see only their own QA evaluations; Team Leads see their team's; QA/HR/Admin see all
   const visibleQa =
-    ctx.canApproveQaActions || ctx.canApproveHrActions
+    ctx.canApproveAdminActions || ctx.canApproveHrActions || (ctx.canApproveQaActions && ctx.scope === "company")
       ? qaScorecards
-      : qaScorecards.filter(
-          (q) =>
-            (q.agentEmail && q.agentEmail.toLowerCase() === ctx.email) ||
-            q.agentName.toLowerCase().includes(ctx.email.split("@")[0] || "__none__")
-        );
+      : qaScorecards.filter((q) => isMemberInViewerScope(q.agentEmail || q.agentName));
 
   const queues = Array.isArray(queuesRaw) && queuesRaw.length > 0 ? queuesRaw : DEFAULT_QUEUES;
 
@@ -228,14 +276,15 @@ export async function GET(req: NextRequest) {
     {
       success: true,
       clusterId,
-      leads: mergedLeads,
+      viewerScope: ctx.scope,
+      leads: visibleLeads,
       campaigns: maskedCampaigns,
-      transfers,
+      transfers: visibleTransfers,
       dncList,
       qaScorecards: visibleQa,
       queues,
       agents,
-      policies,
+      policies: visiblePolicies,
       guidelineAcks,
     },
     { headers: { "Cache-Control": "no-store" } }

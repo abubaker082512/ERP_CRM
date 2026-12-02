@@ -5,6 +5,7 @@ import {
   readClusterCollection,
   writeClusterCollection,
 } from "@/lib/tenantClusterDb";
+import { resolveViewerAccess, filterAndMaskCollection } from "@/lib/rbacGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -166,6 +167,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: access.reason || "Access denied" }, { status: 403 });
   }
 
+  const viewerEmail = (searchParams.get("viewer_email") || email || "").trim().toLowerCase() || undefined;
+  const viewerRole = searchParams.get("viewer_role") || undefined;
+  const { ctx, members } = await resolveViewerAccess(clusterId, viewerEmail, viewerRole);
+  if (ctx.isDeactivated) {
+    return NextResponse.json({ success: false, error: "DEACTIVATED_ACCOUNT" }, { status: 403 });
+  }
+
   const [logs, devices, shiftsRaw, corrections, closedCycles] = await Promise.all([
     readClusterCollection<BiometricAttendanceLog[]>(clusterId, "attendance_logs", []),
     readClusterCollection<any[]>(clusterId, "attendance_devices", []),
@@ -174,15 +182,28 @@ export async function GET(req: NextRequest) {
     readClusterCollection<AttendanceCycleSummary[]>(clusterId, "attendance_closed_cycles", []),
   ]);
 
+  const visibleLogs = filterAndMaskCollection(logs, ctx, members, (l) => ({
+    email: l.employeeEmail,
+    officeName: l.officeName,
+    department: l.department,
+  }));
+
+  const visibleCorrections = filterAndMaskCollection(corrections, ctx, members, (c) => ({
+    email: c.employeeEmail,
+    officeName: c.officeName,
+    department: c.department,
+  }));
+
   return NextResponse.json(
     {
       success: true,
       clusterId,
-      logs,
-      devices,
+      viewerScope: ctx.scope,
+      logs: visibleLogs,
+      devices: ctx.canApproveHrActions ? devices : [],
       shifts: Array.isArray(shiftsRaw) && shiftsRaw.length > 0 ? shiftsRaw : DEFAULT_SHIFTS,
-      corrections,
-      closedCycles,
+      corrections: visibleCorrections,
+      closedCycles: ctx.canViewSalaryAndSensitiveHR ? closedCycles : [],
     },
     { headers: { "Cache-Control": "no-store" } }
   );

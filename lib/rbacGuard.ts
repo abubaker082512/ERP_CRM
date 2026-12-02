@@ -38,11 +38,17 @@ const COMMERCIAL_RATE_ROLES = new Set([
 
 const SENSITIVE_HR_FIELDS = [
   "annualSalary",
+  "monthlyBasic",
+  "proposedSalary",
   "base_salary",
   "baseSalary",
   "net_pay",
   "netPay",
   "employer_ctc",
+  "bonus_pay",
+  "loan_deduction",
+  "tax_deduction",
+  "bankName",
   "bankAccount",
   "bank_account",
   "iban",
@@ -131,6 +137,13 @@ export function maskSensitiveFields<T extends Record<string, any>>(
       if (key in clone) {
         clone[key] = undefined;
       }
+    }
+    if (Array.isArray(clone.effectiveHistory)) {
+      clone.effectiveHistory = clone.effectiveHistory.map((h: any) => ({
+        ...h,
+        monthlyBasic: undefined,
+        annualSalary: undefined,
+      }));
     }
     clone._salaryMasked = true;
   }

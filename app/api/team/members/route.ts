@@ -9,6 +9,7 @@ import {
   OfficeSite,
 } from "@/lib/teamTypes";
 import {
+  canViewRecord,
   getDefaultDataScopeForRole,
   wouldCreateCycle,
 } from "@/lib/hierarchyUtils";
@@ -92,12 +93,22 @@ async function upsertMembersToDb(companyId: string, list: TeamMember[]): Promise
       avatar_bg: m.avatarBg || "bg-indigo-600",
     }));
 
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/company_members`, {
-      method: "POST",
-      headers: { ...sbHeaders, Prefer: "resolution=merge-duplicates" },
-      body: JSON.stringify(payload),
-    });
-    return res.ok;
+    // Chunk into 500-row batches so 1,000 - 10,000+ unlimited user imports never hit HTTP body limits
+    const CHUNK_SIZE = 500;
+    const chunks: typeof payload[] = [];
+    for (let i = 0; i < payload.length; i += CHUNK_SIZE) {
+      chunks.push(payload.slice(i, i + CHUNK_SIZE));
+    }
+    const results = await Promise.all(
+      chunks.map((chunk) =>
+        fetch(`${SUPABASE_URL}/rest/v1/company_members`, {
+          method: "POST",
+          headers: { ...sbHeaders, Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify(chunk),
+        }).catch(() => ({ ok: false }))
+      )
+    );
+    return results.every((r) => r.ok);
   } catch {
     return false;
   }
@@ -182,7 +193,7 @@ export async function GET(req: Request) {
   const search = (searchParams.get("search") || "").trim().toLowerCase();
   const department = (searchParams.get("department") || "").trim().toLowerCase();
   const page = Math.max(1, Number(searchParams.get("page") || 1));
-  const limit = Math.min(200, Math.max(1, Number(searchParams.get("limit") || 50)));
+  const limit = Math.min(10000, Math.max(1, Number(searchParams.get("limit") || 50)));
 
   const all = await loadCompanyMembers(clusterId, ownerName, ownerEmail);
   const invitations = await readClusterCollection<TeamInvitation[]>(clusterId, "team_invitations", []);
@@ -196,7 +207,21 @@ export async function GET(req: Request) {
     return NextResponse.json({ success: false, error: "DEACTIVATED_ACCOUNT: Access revoked." }, { status: 403 });
   }
 
-  const maskedAll = all.map((m) => maskSensitiveFields(m, ctx, { recordOwnerEmail: m.email }));
+  // Enforce 7-level hierarchy privacy: non-company/multi_company viewers only see staff in their allowed hierarchy scope
+  const hierarchyScoped =
+    ctx.scope === "company" || ctx.scope === "multi_company"
+      ? all
+      : all.filter(
+          (m) =>
+            canViewRecord(ctx.member, m.email, all, {
+              officeId: m.officeId,
+              officeName: m.officeName,
+              department: m.department,
+              teamName: m.teamName,
+            }) || m.id === ctx.member?.reportsToId
+        );
+
+  const maskedAll = hierarchyScoped.map((m) => maskSensitiveFields(m, ctx, { recordOwnerEmail: m.email }));
 
   const filtered = maskedAll.filter((m) => {
     if (department && department !== "all" && m.department.toLowerCase() !== department) {

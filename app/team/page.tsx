@@ -244,7 +244,7 @@ export default function TeamManagementPage() {
       setMembers([realOwner]);
     }
 
-    fetch(`/api/team/members?company_id=${encodeURIComponent(activeCompanyId)}&limit=200${currentUserName ? `&owner_name=${encodeURIComponent(currentUserName)}` : ""}${currentUserEmail ? `&owner_email=${encodeURIComponent(currentUserEmail)}` : ""}`)
+    fetch(`/api/team/members?company_id=${encodeURIComponent(activeCompanyId)}&limit=5000${currentUserName ? `&owner_name=${encodeURIComponent(currentUserName)}` : ""}${currentUserEmail ? `&owner_email=${encodeURIComponent(currentUserEmail)}` : ""}`)
       .then((r) => r.json())
       .then((data) => {
         if (data?.success && Array.isArray(data.allMembers)) {
@@ -671,19 +671,27 @@ export default function TeamManagementPage() {
                 Team Seat Pool
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {quota.assignedSeats} / {quota.totalSeats} Assigned
+                {quota.totalSeats >= 999999
+                  ? `${quota.assignedSeats} / Unlimited (∞)`
+                  : `${quota.assignedSeats} / ${quota.totalSeats} Assigned`}
               </span>
             </div>
             <div className="text-2xl font-bold text-white mb-1">
-              {quota.availableSeats} Seats Available
+              {quota.totalSeats >= 999999 ? "Unlimited (∞) Seats" : `${quota.availableSeats} Seats Available`}
             </div>
             <p className="text-xs text-slate-400 mb-4">
-              <strong>5 User Seats Bundled</strong> by default with instant seat reclamation on user removal.
+              <strong>Scales to Unlimited Users</strong> across offices, floors &amp; pods with instant seat reclamation on offboarding.
             </p>
             <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
               <div 
                 className="bg-emerald-500 h-full transition-all duration-500" 
-                style={{ width: `${Math.min(100, (quota.assignedSeats / quota.totalSeats) * 100)}%` }} 
+                style={{
+                  width: `${
+                    quota.totalSeats >= 999999
+                      ? 18
+                      : Math.min(100, (quota.assignedSeats / Math.max(1, quota.totalSeats)) * 100)
+                  }%`,
+                }} 
               />
             </div>
           </div>
@@ -1351,26 +1359,36 @@ export default function TeamManagementPage() {
                   onClick={async () => {
                     const parsed = parseBulkUsersCsv(bulkCsvText);
                     if (parsed.length === 0) {
-                      showToast("No valid CSV rows found", "Format: Name,Email,Role,Department,ReportsToEmail");
+                      showToast("No valid CSV rows found", "Format: Name,Email,Role,Department,ReportsToEmail,Office,Team,BiometricId,Shift");
                       return;
                     }
                     setIsBulkSubmitting(true);
                     try {
-                      const res = await fetch("/api/team/members", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ companyId: activeCompanyId, bulk: parsed }),
-                      });
-                      const data = await res.json().catch(() => ({}));
-                      if (Array.isArray(data.members)) {
-                        setMembers(data.members);
-                        setQuota((prev) => ({ ...prev, totalSeats: Math.max(prev.totalSeats, data.members.length + 5) }));
+                      // Chunk into 500-user batches so 1,000 - 10,000+ unlimited user imports never timeout
+                      let latestMembers: TeamMember[] = [];
+                      const CHUNK = 500;
+                      for (let i = 0; i < parsed.length; i += CHUNK) {
+                        const batch = parsed.slice(i, i + CHUNK);
+                        const res = await fetch("/api/team/members", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ companyId: activeCompanyId, bulk: batch }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (Array.isArray(data.members)) latestMembers = data.members;
+                      }
+                      if (latestMembers.length > 0) {
+                        setMembers(latestMembers);
+                        setQuota((prev) => ({
+                          ...prev,
+                          totalSeats: prev.totalSeats >= 999999 ? 999999 : Math.max(prev.totalSeats, latestMembers.length + 5),
+                        }));
                         try {
-                          localStorage.setItem(getEntityStorageKey("team_members"), JSON.stringify(data.members));
+                          localStorage.setItem(getEntityStorageKey("team_members"), JSON.stringify(latestMembers));
                         } catch {}
                       }
                       setIsBulkImportOpen(false);
-                      showToast("Bulk Import Complete!", `Imported ${parsed.length} users with manager reporting links.`);
+                      showToast("Bulk Import Complete!", `Imported ${parsed.length} users with hierarchy & reporting links.`);
                     } finally {
                       setIsBulkSubmitting(false);
                     }

@@ -176,17 +176,34 @@ export async function POST(req: Request) {
       });
     }
 
-    if (action === "provision_enterprise_group") {
-      const nextSeats = Math.max(1, parseInt(String(totalSeats || 80), 10));
-      const nextMaxCompanies = Math.max(1, parseInt(String(body.maxCompanies || 5), 10));
+    if (action === "provision_enterprise_group" || action === "set_unlimited") {
+      const isUnlimited =
+        action === "set_unlimited" ||
+        body.unlimitedSeats === true ||
+        String(totalSeats).toLowerCase() === "unlimited" ||
+        Number(totalSeats) < 0 ||
+        Number(totalSeats) >= 999999;
+      const nextSeats = isUnlimited ? 999999 : Math.max(1, parseInt(String(totalSeats || 80), 10));
+      const nextMaxCompanies = isUnlimited
+        ? 9999
+        : Math.max(1, parseInt(String(body.maxCompanies || 5), 10));
       quota.planId = "custom";
-      quota.planName = planName ? String(planName) : "Custom Enterprise Multi-Center";
+      quota.planName = planName
+        ? String(planName)
+        : isUnlimited
+        ? "Unlimited Enterprise Multi-Center"
+        : "Custom Enterprise Multi-Center";
       quota.totalSeats = nextSeats;
       quota.maxCompanies = nextMaxCompanies;
       quota.availableSeats = Math.max(0, nextSeats - quota.assignedSeats);
 
-      if (Array.isArray(body.companies) && body.companies.length > 0) {
-        quota.companies = body.companies.map((c: any, idx: number) => ({
+      const entityList = Array.isArray(body.companies)
+        ? body.companies
+        : Array.isArray(body.entities)
+        ? body.entities
+        : [];
+      if (entityList.length > 0) {
+        quota.companies = entityList.map((c: any, idx: number) => ({
           id: c.id || `CMP-${String(idx + 1).padStart(3, "0")}`,
           name: String(c.name || `Call Center #${idx + 1}`),
           code: String(c.code || `CC${idx + 1}`).toUpperCase(),
@@ -205,7 +222,10 @@ export async function POST(req: Request) {
       }
       return NextResponse.json({
         success: true,
-        message: `Provisioned ${quota.planName} with ${nextSeats} seats and up to ${nextMaxCompanies} entities!`,
+        unlimited: isUnlimited,
+        message: isUnlimited
+          ? `Provisioned ${quota.planName} with UNLIMITED user seats & multi-center entities!`
+          : `Provisioned ${quota.planName} with ${nextSeats} seats and up to ${nextMaxCompanies} entities!`,
         quota,
       });
     }

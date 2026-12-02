@@ -183,7 +183,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: access.reason || "Access denied" }, { status: 403 });
   }
 
-  const { ctx } = await resolveViewerAccess(clusterId, viewerEmail, viewerRole);
+  const { ctx, members } = await resolveViewerAccess(clusterId, viewerEmail, viewerRole);
   if (ctx.isDeactivated) {
     return NextResponse.json({ success: false, error: "DEACTIVATED_ACCOUNT" }, { status: 403 });
   }
@@ -198,16 +198,45 @@ export async function GET(req: NextRequest) {
     maskSensitiveFields(b, ctx, { maskCommercialRates: true })
   );
 
+  // Hierarchy privacy on delivered calls: Floor Agents see only their own delivered calls; Supervisors see their team's; Admins see all
+  const scopedCalls =
+    ctx.scope === "company" || ctx.scope === "multi_company"
+      ? deliveredCalls
+      : deliveredCalls.filter((c) => {
+          const matchedAgent = members.find(
+            (m) =>
+              m.name.toLowerCase() === (c.agentName || "").toLowerCase() ||
+              m.email.split("@")[0].toLowerCase() === (c.agentName || "").toLowerCase()
+          );
+          if (ctx.scope === "own") {
+            return (
+              (matchedAgent && matchedAgent.email.toLowerCase() === ctx.email) ||
+              (c.agentName || "").toLowerCase().includes(ctx.email.split("@")[0] || "__none__")
+            );
+          }
+          if (ctx.scope === "team") {
+            return matchedAgent?.teamName && matchedAgent.teamName === ctx.member?.teamName;
+          }
+          if (ctx.scope === "department") {
+            return matchedAgent?.department && matchedAgent.department === ctx.member?.department;
+          }
+          if (ctx.scope === "office") {
+            return matchedAgent?.officeName && matchedAgent.officeName === ctx.member?.officeName;
+          }
+          return false;
+        });
+
   return NextResponse.json(
     {
       success: true,
       mode: "internal_workspace",
       clusterId,
+      viewerScope: ctx.scope,
       canViewCommercialRates: ctx.canViewCommercialBuyerRates,
       buyers: maskedBuyers,
       deliveredCalls: ctx.canViewCommercialBuyerRates
-        ? deliveredCalls
-        : deliveredCalls.map((c) => ({ ...c, payoutAmount: 0 })),
+        ? scopedCalls
+        : scopedCalls.map((c) => ({ ...c, payoutAmount: 0 })),
       invoices: ctx.canViewCommercialBuyerRates ? invoices : [],
     },
     { headers: { "Cache-Control": "no-store" } }
