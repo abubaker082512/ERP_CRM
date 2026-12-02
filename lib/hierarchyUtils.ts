@@ -13,8 +13,11 @@ export interface OrgTreeNode {
  */
 export function getDefaultDataScopeForRole(role: string): DataScope {
   const r = (role || "").toLowerCase();
-  if (r === "owner" || r === "admin" || r === "accountant") return "company";
-  if (r.includes("manager") || r.includes("lead") || r.includes("director") || r.includes("vp") || r.includes("head") || r.includes("supervisor")) {
+  if (r === "owner") return "multi_company";
+  if (r === "admin" || r === "accountant" || r === "hr" || r === "finance") return "company";
+  if (r.includes("office") || r.includes("site") || r.includes("center head")) return "office";
+  if (r.includes("director") || r.includes("vp") || r.includes("department") || r === "qa") return "department";
+  if (r.includes("manager") || r.includes("lead") || r.includes("head") || r.includes("supervisor")) {
     return "team";
   }
   return "own";
@@ -83,21 +86,42 @@ export function wouldCreateCycle(memberId: string, newSuperiorId: string | null 
 }
 
 /**
- * Enforces hierarchical row visibility ('own' | 'team' | 'company').
+ * Enforces 7-level hierarchical row visibility ('own' | 'team' | 'department' | 'office' | 'company' | 'multi_company').
  */
 export function canViewRecord(
   viewer: TeamMember | undefined,
   recordOwnerEmail: string,
-  members: TeamMember[]
+  members: TeamMember[],
+  recordMeta?: { officeId?: string; officeName?: string; department?: string; teamName?: string }
 ): boolean {
   if (!viewer) return true;
+  if (viewer.status === "deactivated") return false;
   const scope = viewer.dataScope || getDefaultDataScopeForRole(viewer.role);
-  if (scope === "company") return true;
+  if (scope === "company" || scope === "multi_company") return true;
 
   const targetEmail = (recordOwnerEmail || "").toLowerCase().trim();
   if (viewer.email.toLowerCase().trim() === targetEmail) return true;
 
-  if (scope === "team") {
+  const ownerMember = members.find((m) => m.email.toLowerCase().trim() === targetEmail);
+
+  if (scope === "office") {
+    const vOff = (viewer.officeId || viewer.officeName || "").toLowerCase();
+    const rOff = (recordMeta?.officeId || recordMeta?.officeName || ownerMember?.officeId || ownerMember?.officeName || "").toLowerCase();
+    if (vOff && rOff && vOff === rOff) return true;
+  }
+
+  if (scope === "department" || scope === "office") {
+    const vDept = (viewer.department || "").toLowerCase();
+    const rDept = (recordMeta?.department || ownerMember?.department || "").toLowerCase();
+    if (scope === "department" && vDept && rDept && vDept === rDept) return true;
+  }
+
+  if (scope === "team" || scope === "department" || scope === "office") {
+    if (viewer.teamName && (recordMeta?.teamName || ownerMember?.teamName)) {
+      if (viewer.teamName.toLowerCase() === (recordMeta?.teamName || ownerMember?.teamName || "").toLowerCase()) {
+        return true;
+      }
+    }
     const subIds = getSubordinateIds(viewer.id, members);
     return members.some(
       (m) => subIds.has(m.id) && m.email.toLowerCase().trim() === targetEmail
@@ -162,6 +186,10 @@ export interface ParsedBulkUserRow {
   role: string;
   department: string;
   managerEmail?: string;
+  officeName?: string;
+  teamName?: string;
+  biometricId?: string;
+  shiftName?: string;
 }
 
 /**
@@ -214,6 +242,10 @@ export function parseBulkUsersCsv(csvText: string): ParsedBulkUserRow[] {
       role: cols[2] || "Specialist",
       department: cols[3] || "Operations",
       managerEmail: cols[4]?.toLowerCase() || undefined,
+      officeName: cols[5] || undefined,
+      teamName: cols[6] || undefined,
+      biometricId: cols[7] || undefined,
+      shiftName: cols[8] || undefined,
     });
   }
   return rows;

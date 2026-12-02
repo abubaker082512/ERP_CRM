@@ -38,7 +38,8 @@ import {
   FreelancerContractor, 
   TeamInvitation, 
   Role,
-  CustomRoleDefinition
+  CustomRoleDefinition,
+  OfficeSite
 } from "@/lib/teamTypes";
 import { 
   INITIAL_QUOTA, 
@@ -100,7 +101,7 @@ function OrgTreeBranch({
               {node.member.role === "Owner" && <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
             </div>
             <div className="text-[11px] text-slate-400 truncate">
-              {node.member.role} · {node.member.department} · <span className="font-mono">{node.member.email}</span>
+              {node.member.role} · {node.member.officeName ? `${node.member.officeName} · ` : ""}{node.member.department}{node.member.teamName ? ` (${node.member.teamName})` : ""} · <span className="font-mono">{node.member.email}</span>
             </div>
           </div>
         </div>
@@ -141,7 +142,12 @@ export default function TeamManagementPage() {
   const [contractors, setContractors] = useState<FreelancerContractor[]>([]);
   const [invitations, setInvitations] = useState<TeamInvitation[]>([]);
   
-  const [activeTab, setActiveTab] = useState<"members" | "orgchart" | "companies" | "matrix" | "contractors">("members");
+  const [activeTab, setActiveTab] = useState<"members" | "orgchart" | "offices" | "companies" | "matrix" | "contractors">("members");
+  const [offices, setOffices] = useState<OfficeSite[]>([]);
+  const [newOfficeName, setNewOfficeName] = useState("");
+  const [newOfficeCode, setNewOfficeCode] = useState("");
+  const [newOfficeCity, setNewOfficeCity] = useState("Floor 2 — Operations");
+  const [newOfficeTz, setNewOfficeTz] = useState("Asia/Karachi");
   const [search, setSearch] = useState("");
   const [companyFilter, setCompanyFilter] = useState<string>("all");
   const [pageSize, setPageSize] = useState<number>(25);
@@ -244,6 +250,7 @@ export default function TeamManagementPage() {
         if (data?.success && Array.isArray(data.allMembers)) {
           const cleanList = sanitizeMembers(data.allMembers);
           setMembers(cleanList);
+          if (Array.isArray(data.offices)) setOffices(data.offices);
           try {
             localStorage.setItem(storageKey, JSON.stringify(cleanList));
           } catch {}
@@ -283,6 +290,10 @@ export default function TeamManagementPage() {
   const [invEmail, setInvEmail] = useState("");
   const [invRole, setInvRole] = useState<Role>("Specialist");
   const [invDept, setInvDept] = useState("Operations & Sales");
+  const [invOfficeName, setInvOfficeName] = useState("HQ Main Floor");
+  const [invTeamName, setInvTeamName] = useState("Alpha Desk");
+  const [invBiometricId, setInvBiometricId] = useState("");
+  const [invShiftName, setInvShiftName] = useState("Night Shift (US Hours)");
   const [invReportsTo, setInvReportsTo] = useState<string>("USR-001");
   const [invCompanies, setInvCompanies] = useState<string[]>(["CMP-001"]);
   const [invModules, setInvModules] = useState<string[]>(DEFAULT_ROLE_PERMISSIONS["Specialist"]);
@@ -364,10 +375,15 @@ export default function TeamManagementPage() {
 
     const newMember: TeamMember = {
       id: `USR-${(members.length + 1).toString().padStart(3, "0")}`,
+      empCode: `EMP-${(members.length + 1).toString().padStart(4, "0")}`,
       name: invName.trim() || invEmail.split("@")[0],
       email: invEmail.trim(),
       role: invRole,
       department: invDept,
+      officeName: invOfficeName.trim() || "HQ Main Floor",
+      teamName: invTeamName.trim() || "General Team",
+      biometricId: invBiometricId.trim() || `ZK-${1000 + members.length + 1}`,
+      shiftName: invShiftName,
       companyIds: invCompanies,
       reportsToId: invReportsTo,
       allowedModules: invModules,
@@ -724,6 +740,18 @@ export default function TeamManagementPage() {
           </button>
 
           <button
+            onClick={() => setActiveTab("offices")}
+            className={`pb-3 flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
+              activeTab === "offices"
+                ? "border-indigo-500 text-indigo-400"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            Offices, Floors &amp; Teams ({offices.length})
+          </button>
+
+          <button
             onClick={() => setActiveTab("companies")}
             className={`pb-3 flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
               activeTab === "companies"
@@ -1029,6 +1057,111 @@ export default function TeamManagementPage() {
                   }
                 />
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2.5: OFFICES, FLOORS & TEAMS (7-LEVEL SCOPE) */}
+        {activeTab === "offices" && (
+          <div className="space-y-5">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newOfficeName.trim()) return;
+                const res = await fetch("/api/team/members", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "save_offices",
+                    companyId: activeCompanyId,
+                    office: {
+                      name: newOfficeName.trim(),
+                      code: newOfficeCode.trim() || newOfficeName.slice(0, 4).toUpperCase(),
+                      cityOrFloor: newOfficeCity.trim(),
+                      timezone: newOfficeTz,
+                    },
+                  }),
+                });
+                const d = await res.json().catch(() => ({}));
+                if (Array.isArray(d.offices)) setOffices(d.offices);
+                setNewOfficeName("");
+                setNewOfficeCode("");
+                showToast("Office / Floor Added!", "7-level hierarchy scope updated (Company > Office > Dept > Team > Employee).");
+              }}
+              className="bg-slate-900/70 border border-slate-800 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+            >
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Office / Center Site *</label>
+                <input
+                  required
+                  value={newOfficeName}
+                  onChange={(e) => setNewOfficeName(e.target.value)}
+                  placeholder="e.g. Lahore Center — Floor 3"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Site Code</label>
+                <input
+                  value={newOfficeCode}
+                  onChange={(e) => setNewOfficeCode(e.target.value)}
+                  placeholder="LHR-F3"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white uppercase"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">City / Floor</label>
+                <input
+                  value={newOfficeCity}
+                  onChange={(e) => setNewOfficeCity(e.target.value)}
+                  placeholder="Floor 3 — Outbound"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">Timezone</label>
+                <select
+                  value={newOfficeTz}
+                  onChange={(e) => setNewOfficeTz(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                >
+                  <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
+                  <option value="America/New_York">America/New_York (EST)</option>
+                  <option value="Europe/London">Europe/London (GMT)</option>
+                  <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+              >
+                + Add Office / Floor
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {offices.map((off) => {
+                const count = members.filter(
+                  (m) => (m.officeName || "").toLowerCase() === off.name.toLowerCase()
+                ).length;
+                return (
+                  <div key={off.id} className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[10px] font-mono font-bold">
+                        {off.code}
+                      </span>
+                      <span className="text-[11px] text-emerald-400 font-bold">{count} Staff Assigned</span>
+                    </div>
+                    <h4 className="text-sm font-bold text-white">{off.name}</h4>
+                    <p className="text-xs text-slate-400">{off.cityOrFloor} · {off.timezone}</p>
+                  </div>
+                );
+              })}
+              {offices.length === 0 && (
+                <div className="col-span-full text-center py-8 text-xs text-slate-400 border border-dashed border-slate-800 rounded-2xl">
+                  Add your Call Center floors or regional offices above to scope Managers, Team Leads, Attendance, and Profitability Reports by site.
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1411,6 +1544,38 @@ export default function TeamManagementPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Office / Site</label>
+                  <input
+                    type="text"
+                    value={invOfficeName}
+                    onChange={(e) => setInvOfficeName(e.target.value)}
+                    placeholder="e.g. HQ Floor 2"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Team / Desk &amp; ZKTeco ID</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={invTeamName}
+                      onChange={(e) => setInvTeamName(e.target.value)}
+                      placeholder="Team Alpha"
+                      className="w-full px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={invBiometricId}
+                      onChange={(e) => setInvBiometricId(e.target.value)}
+                      placeholder="ZK-1005"
+                      className="w-full px-2.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono"
+                    />
+                  </div>
                 </div>
               </div>
 

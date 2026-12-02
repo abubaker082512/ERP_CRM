@@ -1141,8 +1141,9 @@ function SuperAdminPageContent() {
                     body: JSON.stringify({
                         companyId: isChangePlanOpen.id || "CMP-001",
                         email: isChangePlanOpen.owner_email,
-                        action: "set_seats",
+                        action: nextSeats >= 50 || selectedPlanInput.includes("Custom") ? "provision_enterprise_group" : "set_seats",
                         totalSeats: nextSeats,
+                        maxCompanies: selectedPlanInput.includes("Custom") || nextSeats >= 50 ? 10 : 3,
                         planName: selectedPlanInput
                     })
                 }).catch(() => {});
@@ -4067,14 +4068,14 @@ function SuperAdminPageContent() {
                                 className="w-full bg-[#0F172A] border border-gray-700 rounded-xl px-4 py-2.5 text-white text-xs font-mono font-bold focus:border-purple-500 outline-none"
                             />
                             <div className="flex flex-wrap gap-1.5 mt-2">
-                                {[5, 10, 25, 50, 100].map(add => (
+                                {[5, 25, 50, 80, 150, 500].map(add => (
                                     <button
                                         key={add}
                                         type="button"
-                                        onClick={() => setSelectedSeatsInput(prev => Math.max(1, Number(prev || 1) + add))}
+                                        onClick={() => setSelectedSeatsInput(add)}
                                         className="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/35 border border-purple-500/30 text-[11px] font-bold text-purple-200 cursor-pointer"
                                     >
-                                        +{add}
+                                        {add} Seats
                                     </button>
                                 ))}
                             </div>

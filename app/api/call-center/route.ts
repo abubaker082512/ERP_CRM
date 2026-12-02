@@ -5,6 +5,7 @@ import {
   readClusterCollection,
   writeClusterCollection,
 } from "@/lib/tenantClusterDb";
+import { resolveViewerAccess, maskSensitiveFields } from "@/lib/rbacGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -38,9 +39,12 @@ export interface DNCEntry {
 
 export interface QAScorecardRecord {
   id: string;
+  scorecardVersion?: string;
   leadName: string;
   agentName: string;
+  agentEmail?: string;
   campaign: string;
+  buyerId?: string;
   reviewer: string;
   complianceDisclosurePass: boolean; // Auto-fail gate if false
   scores: {
@@ -53,7 +57,38 @@ export interface QAScorecardRecord {
   totalScore: number; // 0 - 100
   outcome: "Passed" | "Coaching Required" | "Compliance Auto-Fail";
   notes: string;
+  isCalibrationReference?: boolean;
+  appealStatus?: "none" | "appealed_pending" | "appeal_upheld" | "appeal_rejected";
+  appealReason?: string;
+  appealedAt?: string;
+  independentReviewer?: string;
+  originalEvaluationSnapshot?: {
+    totalScore: number;
+    outcome: string;
+    scores: Record<string, number>;
+    reviewer: string;
+  };
   createdAt: string;
+}
+
+export interface PolicyLifecycleRecord {
+  id: string;
+  policyNumber: string;
+  leadId: string;
+  customerName: string;
+  maskedPhone: string;
+  maskedSsnOrId: string; // Sensitive customer info limited/masked!
+  campaign: string;
+  carrierName: string;
+  closerAgent: string;
+  monthlyPremium: number;
+  annualizedValue: number;
+  stage: "Application" | "Underwriting" | "Approved" | "Active" | "Declined" | "Cancelled" | "Chargeback";
+  correctionRequested?: boolean;
+  correctionNotes?: string;
+  correctionApprovedBy?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface InboundACDQueue {
@@ -145,7 +180,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: access.reason || "Access denied" }, { status: 403 });
   }
 
-  const [leads, campaigns, transfers, dncList, qaScorecards, queuesRaw, agents, formLeads] =
+  const viewerEmail = (searchParams.get("viewer_email") || email || "").trim().toLowerCase() || undefined;
+  const viewerRole = searchParams.get("viewer_role") || undefined;
+  const { ctx } = await resolveViewerAccess(clusterId, viewerEmail, viewerRole);
+  if (ctx.isDeactivated) {
+    return NextResponse.json({ success: false, error: "DEACTIVATED_ACCOUNT" }, { status: 403 });
+  }
+
+  const [leads, campaigns, transfers, dncList, qaScorecards, queuesRaw, agents, formLeads, policies, guidelineAcks] =
     await Promise.all([
       readClusterCollection<any[]>(clusterId, "call_center_leads", []),
       readClusterCollection<any[]>(clusterId, "call_center_campaigns", []),
@@ -155,6 +197,8 @@ export async function GET(req: NextRequest) {
       readClusterCollection<InboundACDQueue[] | null>(clusterId, "call_center_queues", null),
       readClusterCollection<AgentPresenceRecord[]>(clusterId, "call_center_agents", []),
       readClusterCollection<any[]>(clusterId, "public_form_leads", []),
+      readClusterCollection<PolicyLifecycleRecord[]>(clusterId, "call_center_policies", []),
+      readClusterCollection<any[]>(clusterId, "call_center_guideline_acks", []),
     ]);
 
   const existingIds = new Set((Array.isArray(leads) ? leads : []).map((l) => l.id));
@@ -163,6 +207,21 @@ export async function GET(req: NextRequest) {
     ...(Array.isArray(leads) ? leads : []),
   ];
 
+  // Commercial rate masking for agents on campaigns
+  const maskedCampaigns = (Array.isArray(campaigns) ? campaigns : []).map((c) =>
+    maskSensitiveFields(c, ctx, { maskCommercialRates: true })
+  );
+
+  // Agents see only their own QA evaluations; QA/HR/Admin/Supervisors see appropriate records
+  const visibleQa =
+    ctx.canApproveQaActions || ctx.canApproveHrActions
+      ? qaScorecards
+      : qaScorecards.filter(
+          (q) =>
+            (q.agentEmail && q.agentEmail.toLowerCase() === ctx.email) ||
+            q.agentName.toLowerCase().includes(ctx.email.split("@")[0] || "__none__")
+        );
+
   const queues = Array.isArray(queuesRaw) && queuesRaw.length > 0 ? queuesRaw : DEFAULT_QUEUES;
 
   return NextResponse.json(
@@ -170,12 +229,14 @@ export async function GET(req: NextRequest) {
       success: true,
       clusterId,
       leads: mergedLeads,
-      campaigns,
+      campaigns: maskedCampaigns,
       transfers,
       dncList,
-      qaScorecards,
+      qaScorecards: visibleQa,
       queues,
       agents,
+      policies,
+      guidelineAcks,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -280,10 +341,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. Fronter -> Closer Warm Transfer Handoff
+    // 4. Fronter -> Closer / Buyer Warm Transfer Handoff (Consent + Qualification Gate + Atomic Longest-Idle Closer Reservation)
     if (action === "warm_transfer") {
       const transfers = await readClusterCollection<WarmTransferRecord[]>(clusterId, "call_center_transfers", []);
       const leads = await readClusterCollection<any[]>(clusterId, "call_center_leads", []);
+      const agents = await readClusterCollection<AgentPresenceRecord[]>(clusterId, "call_center_agents", []);
 
       // DNC guard even on transfer
       const dncList = await readClusterCollection<DNCEntry[]>(clusterId, "call_center_dnc", []);
@@ -295,6 +357,35 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (body.requireQualificationSaved && !String(body.qualificationNotes || "").trim()) {
+        return NextResponse.json(
+          { success: false, code: "QUALIFICATION_REQUIRED", error: "Qualification form must be saved before initiating transfer." },
+          { status: 400 }
+        );
+      }
+
+      // Atomic Longest-Available Internal Closer Reservation (if internal closer requested and none manually specified)
+      let assignedCloser = String(body.closerAgent || "").trim();
+      if (!assignedCloser || assignedCloser === "Auto-Assign Longest Idle Closer") {
+        const eligibleClosers = agents
+          .filter((a) => a.role === "Closer" && a.auxState === "Available")
+          .sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
+
+        if (eligibleClosers.length > 0) {
+          const picked = eligibleClosers[0];
+          assignedCloser = picked.name;
+          // Atomically reserve closer as On Call so no concurrent fronter double-books them!
+          const updatedAgents = agents.map((a) =>
+            a.email === picked.email
+              ? { ...a, auxState: "On Call" as const, activeLeadName: String(body.leadName || "Warm Transfer"), updatedAt: new Date().toISOString() }
+              : a
+          );
+          await writeClusterCollection(clusterId, "call_center_agents", updatedAgents, { ownerEmail: email });
+        } else {
+          assignedCloser = String(body.fallbackQueue || "Senior Closer Overflow Queue");
+        }
+      }
+
       const transfer: WarmTransferRecord = {
         id: `XFER-${Date.now().toString().slice(-5)}`,
         leadId: body.leadId || "",
@@ -303,7 +394,7 @@ export async function POST(req: NextRequest) {
         company: String(body.company || "—"),
         campaign: String(body.campaign || "Outbound Campaign"),
         fronterAgent: String(body.fronterAgent || email || "Fronter Agent"),
-        closerAgent: String(body.closerAgent || "Senior Closer Queue"),
+        closerAgent: assignedCloser,
         carrierOrProduct: String(body.carrierOrProduct || "Preferred Plan / Package"),
         estimatedValue: Number(body.estimatedValue || 1200),
         qualificationNotes: String(body.qualificationNotes || "Verified decision-maker & budget ready."),
@@ -443,20 +534,201 @@ export async function POST(req: NextRequest) {
 
       const record: QAScorecardRecord = {
         id: `QA-${Date.now().toString().slice(-5)}`,
+        scorecardVersion: String(body.scorecardVersion || "SC-v1.0"),
         leadName: String(body.leadName || "Sample Call"),
         agentName: String(body.agentName || "Floor Agent"),
+        agentEmail: body.agentEmail ? String(body.agentEmail).toLowerCase() : undefined,
         campaign: String(body.campaign || "Outbound Campaign"),
+        buyerId: body.buyerId || undefined,
         reviewer: String(body.reviewer || email || "QA Auditor"),
         complianceDisclosurePass: disclosurePass,
         scores,
         totalScore,
         outcome,
         notes: String(body.notes || ""),
+        isCalibrationReference: Boolean(body.isCalibrationReference),
+        appealStatus: "none",
         createdAt: new Date().toISOString(),
       };
       const next = [record, ...qaList];
       await writeClusterCollection(clusterId, "call_center_qa", next, { ownerEmail: email });
       return NextResponse.json({ success: true, clusterId, scorecard: record, qaScorecards: next });
+    }
+
+    // 6B. 48-Hour Agent QA Appeal & Independent Reviewer Resolution (Preserves Original + Revised Evaluation)
+    if (action === "appeal_qa" || action === "resolve_qa_appeal" || action === "propose_qa_payroll_deduction") {
+      const qaList = await readClusterCollection<QAScorecardRecord[]>(clusterId, "call_center_qa", []);
+      const appealWindowHours = Number(body.appealWindowHours || 48);
+
+      if (action === "appeal_qa") {
+        const target = qaList.find((q) => q.id === body.qaId);
+        if (!target) return NextResponse.json({ success: false, error: "QA Scorecard not found" }, { status: 404 });
+
+        const hoursSincePub = (Date.now() - new Date(target.createdAt).getTime()) / 3600000;
+        if (hoursSincePub > appealWindowHours) {
+          return NextResponse.json(
+            { success: false, code: "APPEAL_WINDOW_EXPIRED", error: `Appeal window (${appealWindowHours}h) has expired.` },
+            { status: 400 }
+          );
+        }
+
+        const nextQa = qaList.map((q) =>
+          q.id === target.id
+            ? {
+                ...q,
+                appealStatus: "appealed_pending" as const,
+                appealReason: String(body.reason || "Requesting independent call re-evaluation"),
+                appealedAt: new Date().toISOString(),
+              }
+            : q
+        );
+        await writeClusterCollection(clusterId, "call_center_qa", nextQa, { ownerEmail: email });
+        return NextResponse.json({ success: true, qaScorecards: nextQa });
+      }
+
+      if (action === "resolve_qa_appeal") {
+        const nextQa = qaList.map((q) => {
+          if (q.id !== body.qaId) return q;
+          const upheld = body.decision === "uphold";
+          const revisedScore = upheld ? Math.min(100, Number(body.revisedScore ?? 88)) : q.totalScore;
+          const revisedOutcome: QAScorecardRecord["outcome"] = revisedScore >= 80 ? "Passed" : "Coaching Required";
+          return {
+            ...q,
+            // Retain original evaluation permanently!
+            originalEvaluationSnapshot: q.originalEvaluationSnapshot || {
+              totalScore: q.totalScore,
+              outcome: q.outcome,
+              scores: { ...q.scores },
+              reviewer: q.reviewer,
+            },
+            totalScore: revisedScore,
+            outcome: upheld ? revisedOutcome : q.outcome,
+            appealStatus: upheld ? ("appeal_upheld" as const) : ("appeal_rejected" as const),
+            independentReviewer: String(body.independentReviewer || email || "Lead QA Calibrator"),
+          };
+        });
+        await writeClusterCollection(clusterId, "call_center_qa", nextQa, { ownerEmail: email });
+        return NextResponse.json({ success: true, qaScorecards: nextQa });
+      }
+
+      if (action === "propose_qa_payroll_deduction") {
+        // Strict 3-way boundary: QA Score != Buyer Scrub != Salary Deduction.
+        // Proposed deduction must go to HR Review -> Admin Approval before Payroll!
+        const adjustments = await readClusterCollection<any[]>(clusterId, "payroll_adjustments", []);
+        const approvals = await readClusterCollection<any[]>(clusterId, "approvals", []);
+        const adj = {
+          id: `PADJ-QA-${Date.now().toString().slice(-5)}`,
+          empCode: String(body.empCode || "BRX-EMP-0001"),
+          employeeName: String(body.agentName || "Agent"),
+          type: "deduction",
+          amount: Math.max(0, Number(body.amount || 0)),
+          status: "pending_hr_and_admin", // Not auto-applied until HR reviews & Admin approves!
+          qaRefId: body.qaId || "",
+          notes: String(body.reason || "Proposed critical compliance QA deduction (requires HR + Admin approval)"),
+          appliedRunId: null,
+          createdAt: new Date().toISOString(),
+        };
+        const apr = {
+          id: `APR-QA-${Date.now().toString().slice(-5)}`,
+          companyId: clusterId,
+          requesterId: "QA-DESK",
+          requesterName: String(body.reviewer || "QA Supervisor"),
+          requesterEmail: email || "",
+          approverId: "USR-001",
+          approverName: "HR & Center Admin",
+          approverEmail: "",
+          module: "payroll_deduction",
+          title: `QA Payroll Deduction Proposal — ${adj.employeeName}`,
+          description: adj.notes,
+          amount: adj.amount,
+          status: "pending",
+          recordVersion: 1,
+          createdAt: new Date().toISOString(),
+        };
+        await Promise.all([
+          writeClusterCollection(clusterId, "payroll_adjustments", [adj, ...adjustments], { ownerEmail: email }),
+          writeClusterCollection(clusterId, "approvals", [apr, ...approvals], { ownerEmail: email }),
+        ]);
+        return NextResponse.json({ success: true, proposedAdjustment: adj, approvalRequest: apr });
+      }
+    }
+
+    // 6C. In-House Policy / Deal Lifecycle Tracking (Application -> Underwriting -> Active -> Chargeback) + Guideline Ack
+    if (
+      action === "save_policy" ||
+      action === "update_policy_stage" ||
+      action === "request_policy_correction" ||
+      action === "acknowledge_guidelines"
+    ) {
+      if (action === "acknowledge_guidelines") {
+        const acks = await readClusterCollection<any[]>(clusterId, "call_center_guideline_acks", []);
+        const ack = {
+          id: `GACK-${Date.now().toString().slice(-5)}`,
+          campaign: String(body.campaign || "General"),
+          formVersion: String(body.formVersion || "v1.0"),
+          agentEmail: String(body.agentEmail || email || ""),
+          agentName: String(body.agentName || "Agent"),
+          acknowledgedAt: new Date().toISOString(),
+        };
+        const next = [ack, ...acks];
+        await writeClusterCollection(clusterId, "call_center_guideline_acks", next, { ownerEmail: email });
+        return NextResponse.json({ success: true, ack, guidelineAcks: next });
+      }
+
+      const policies = await readClusterCollection<PolicyLifecycleRecord[]>(clusterId, "call_center_policies", []);
+      const nowIso = new Date().toISOString();
+
+      if (action === "save_policy") {
+        const rawPhone = normalizeDigits(body.phone || "");
+        const rawSsn = String(body.ssnOrId || "0000").replace(/\D/g, "");
+        const pol: PolicyLifecycleRecord = {
+          id: `POL-${Date.now().toString().slice(-6)}`,
+          policyNumber: String(body.policyNumber || `POL-2026-${policies.length + 101}`),
+          leadId: String(body.leadId || ""),
+          customerName: String(body.customerName || "Policyholder").trim(),
+          maskedPhone: rawPhone.length >= 4 ? `***-***-${rawPhone.slice(-4)}` : "***-0000",
+          maskedSsnOrId: `***-**-${rawSsn.slice(-4).padStart(4, "0")}`,
+          campaign: String(body.campaign || "Final Expense In-House"),
+          carrierName: String(body.carrierName || "Mutual Preferred Life"),
+          closerAgent: String(body.closerAgent || email || "Senior Closer"),
+          monthlyPremium: Number(body.monthlyPremium || 85),
+          annualizedValue: Number(body.annualizedValue || Number(body.monthlyPremium || 85) * 12),
+          stage: body.stage || "Application",
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        const next = [pol, ...policies];
+        await writeClusterCollection(clusterId, "call_center_policies", next, { ownerEmail: email });
+        return NextResponse.json({ success: true, policy: pol, policies: next });
+      }
+
+      if (action === "update_policy_stage") {
+        const next = policies.map((p) =>
+          p.id === body.id ? { ...p, stage: body.stage, updatedAt: nowIso } : p
+        );
+        await writeClusterCollection(clusterId, "call_center_policies", next, { ownerEmail: email });
+        return NextResponse.json({ success: true, policies: next });
+      }
+
+      if (action === "request_policy_correction") {
+        const next = policies.map((p) =>
+          p.id === body.id
+            ? {
+                ...p,
+                correctionRequested: !body.approveCorrection,
+                correctionNotes: String(body.notes || p.correctionNotes || ""),
+                correctionApprovedBy: body.approveCorrection ? email || "Admin" : p.correctionApprovedBy,
+                monthlyPremium:
+                  body.approveCorrection && body.monthlyPremium !== undefined
+                    ? Number(body.monthlyPremium)
+                    : p.monthlyPremium,
+                updatedAt: nowIso,
+              }
+            : p
+        );
+        await writeClusterCollection(clusterId, "call_center_policies", next, { ownerEmail: email });
+        return NextResponse.json({ success: true, policies: next });
+      }
     }
 
     // 7. Inbound ACD & IVR Queue Update

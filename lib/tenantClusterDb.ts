@@ -462,3 +462,37 @@ export async function getOwnerClusterIds(ownerEmail: string): Promise<string[]> 
   );
   return Array.isArray(idx?.clusterIds) ? idx.clusterIds : [];
 }
+
+/**
+ * Isolated External Buyer Portal Routing Pointer: maps a buyer's portal token (`bpt_...`)
+ * strictly to (clusterId, buyerId, hostCenterName) so external Buyers only ever see their
+ * own delivered calls, disputes, time-limited recordings, and published invoices.
+ */
+export async function saveBuyerPortalRoutePointer(
+  portalToken: string,
+  clusterId: string,
+  buyerId: string,
+  hostCenterName?: string
+): Promise<void> {
+  const tok = sanitizeSegment(portalToken);
+  const cid = sanitizeSegment(clusterId);
+  const bid = sanitizeSegment(buyerId);
+  if (!tok || !cid || !bid) return;
+  await writeVaultJson(`routes/buyers/${tok}.json`, {
+    portalToken: tok,
+    clusterId: cid,
+    buyerId: bid,
+    hostCenterName: hostCenterName || "BPO Partner Desk",
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function resolveBuyerPortalRoute(
+  portalToken: string
+): Promise<{ clusterId: string; buyerId: string; hostCenterName: string } | null> {
+  const tok = sanitizeSegment(portalToken);
+  if (!tok) return null;
+  return await readVaultJson<{ clusterId: string; buyerId: string; hostCenterName: string }>(
+    `routes/buyers/${tok}.json`
+  );
+}

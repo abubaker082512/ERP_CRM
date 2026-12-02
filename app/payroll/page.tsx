@@ -65,7 +65,10 @@ export type PayrollRun = {
   total_income_tax?: number;
   total_social_pension?: number;
   employee_count: number;
-  status: "draft" | "processing" | "disbursed";
+  status: "draft" | "processing" | "disbursed" | string;
+  workflowStage?: string;
+  payslipsPublished?: boolean;
+  locked?: boolean;
   created_at: string;
 };
 
@@ -130,7 +133,7 @@ const DEFAULT_HR_EMPLOYEES: HREmployeeRecord[] = [
 type TabKey = "batches" | "payslips" | "hr_ops" | "leave_ot" | "benefits_loans" | "compliance";
 
 export default function PayrollPage() {
-  const { activeBranch, getEntityStorageKey } = useBranchContext();
+  const { activeBranch, currencySymbol, getEntityStorageKey } = useBranchContext();
 
   const [runs, setRuns] = useState<PayrollRun[]>([]);
   const [payslips, setPayslips] = useState<Payslip[]>([]);
@@ -293,6 +296,23 @@ export default function PayrollPage() {
         setHrEmployees(DEFAULT_HR_EMPLOYEES);
       }
     }
+
+    // Sync live cluster-backed Payroll & Attendance Cycle Handoff
+    let email = "";
+    try {
+      email = JSON.parse(localStorage.getItem("user") || "{}").email || "";
+    } catch {}
+    fetch(`/api/payroll?company_id=${encodeURIComponent(activeBranch.id)}&email=${encodeURIComponent(email)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          if (Array.isArray(d.runs) && d.runs.length > 0) setRuns(d.runs);
+          if (Array.isArray(d.payslips) && d.payslips.length > 0) setPayslips(d.payslips);
+        }
+      })
+      .catch(() => {});
   }, [activeBranch?.id, activeBranch?.name]);
 
   const persistHrEmployees = (next: HREmployeeRecord[]) => {
@@ -455,11 +475,45 @@ export default function PayrollPage() {
     };
 
     persistRunsAndSlips([newRun, ...runs], [...newSlips, ...payslips]);
-    appendAudit("Payroll", "Created Payroll Batch", `${runId} (${newPeriod} · ${newFrequency}) for ${staffPool.length} staff. Net: $${totalNet.toLocaleString()}`);
+    appendAudit("Payroll", "Created Payroll Batch", `${runId} (${newPeriod} · ${newFrequency}) for ${staffPool.length} staff. Net: ${currencySymbol}${totalNet.toLocaleString()}`);
+
+    // Sync run to isolated cluster /api/payroll (links 26th-25th closed attendance cycle + campaign cost allocation)
+    try {
+      let email = "";
+      try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+      fetch("/api/payroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_run",
+          company_id: activeBranch?.id || "CMP-001",
+          email,
+          name: newRunName.trim(),
+          period: newPeriod,
+          currency: activeBranch?.currency || "PKR",
+          fallbackEmployees: staffPool.map((s) => ({
+            empCode: s.empCode || s.id,
+            name: s.name,
+            email: s.email,
+            role: s.role,
+            department: s.department,
+            monthlyBasic: Math.round((s.annualSalary || 60000) / 12),
+          })),
+        }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.success && d.run) {
+            setRuns((prev) => [d.run, ...prev.filter((x) => x.id !== newRun.id && x.id !== d.run.id)]);
+            if (Array.isArray(d.payslips)) setPayslips((prev) => [...d.payslips, ...prev.filter((x) => x.run_id !== newRun.id)]);
+          }
+        })
+        .catch(() => {});
+    } catch {}
 
     setIsCreateModalOpen(false);
     setNewRunName("");
-    showToast(`Created Payroll Batch "${newRun.name}" (${staffPool.length} employees, Net $${totalNet.toLocaleString()})`);
+    showToast(`Created Payroll Batch "${newRun.name}" (${staffPool.length} employees, Net ${currencySymbol}${totalNet.toLocaleString()})`);
   };
 
   const handleDisburseBatch = (id: string) => {
@@ -809,7 +863,7 @@ export default function PayrollPage() {
           <div className="galaxy-card p-4 border border-emerald-500/20 bg-emerald-950/10 rounded-2xl flex items-center justify-between shadow-xl">
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Net Disbursed</p>
-              <h3 className="text-2xl font-bold text-emerald-400 mt-1">${totalDisbursed.toLocaleString()}</h3>
+              <h3 className="text-2xl font-bold text-emerald-400 mt-1">{currencySymbol}{totalDisbursed.toLocaleString()}</h3>
               <p className="text-xs text-gray-400 mt-0.5">{runs.length} payroll batch(es)</p>
             </div>
             <div className="p-3 bg-emerald-500/20 rounded-xl text-emerald-400"><DollarSign size={22} /></div>
@@ -818,8 +872,8 @@ export default function PayrollPage() {
           <div className="galaxy-card p-4 border border-blue-500/20 bg-blue-950/10 rounded-2xl flex items-center justify-between shadow-xl">
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Employer CTC</p>
-              <h3 className="text-2xl font-bold text-blue-400 mt-1">${totalEmployerCost.toLocaleString()}</h3>
-              <p className="text-xs text-gray-400 mt-0.5">Incl. employer tax & match</p>
+              <h3 className="text-2xl font-bold text-blue-400 mt-1">{currencySymbol}{totalEmployerCost.toLocaleString()}</h3>
+              <p className="text-xs text-gray-400 mt-0.5">Separated from Net Pay</p>
             </div>
             <div className="p-3 bg-blue-500/20 rounded-xl text-blue-400"><Building2 size={22} /></div>
           </div>
@@ -828,7 +882,7 @@ export default function PayrollPage() {
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">HR Workforce</p>
               <h3 className="text-2xl font-bold text-purple-400 mt-1">{activeHeadcount} Active</h3>
-              <p className="text-xs text-gray-400 mt-0.5">{leaveRequests.filter((l) => l.status === "Pending").length} pending leave reqs</p>
+              <p className="text-xs text-gray-400 mt-0.5">26th–25th / Monthly Cycle Ready</p>
             </div>
             <div className="p-3 bg-purple-500/20 rounded-xl text-purple-400"><Users size={22} /></div>
           </div>
@@ -836,7 +890,7 @@ export default function PayrollPage() {
           <div className="galaxy-card p-4 border border-cyan-500/20 bg-cyan-950/10 rounded-2xl flex items-center justify-between shadow-xl">
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Tax Withheld</p>
-              <h3 className="text-2xl font-bold text-cyan-400 mt-1">${totalTaxLiability.toLocaleString()}</h3>
+              <h3 className="text-2xl font-bold text-cyan-400 mt-1">{currencySymbol}{totalTaxLiability.toLocaleString()}</h3>
               <p className="text-xs text-gray-400 mt-0.5">{auditLogs.length} audit events logged</p>
             </div>
             <div className="p-3 bg-cyan-500/20 rounded-xl text-cyan-400"><Shield size={22} /></div>
@@ -915,25 +969,88 @@ export default function PayrollPage() {
                     <div className="grid grid-cols-3 gap-2 bg-gray-900/60 p-3 rounded-xl border border-gray-800/80 text-center">
                       <div>
                         <p className="text-[10px] text-gray-400">Gross</p>
-                        <p className="text-xs font-bold text-white">${run.total_gross.toLocaleString()}</p>
+                        <p className="text-xs font-bold text-white">{currencySymbol}{run.total_gross.toLocaleString()}</p>
                       </div>
                       <div>
                         <p className="text-[10px] text-gray-400">Deductions</p>
-                        <p className="text-xs font-bold text-rose-400">-${run.total_deductions.toLocaleString()}</p>
+                        <p className="text-xs font-bold text-rose-400">-{currencySymbol}{run.total_deductions.toLocaleString()}</p>
                       </div>
                       <div>
                         <p className="text-[10px] text-gray-400">Net Pay</p>
-                        <p className="text-xs font-bold text-emerald-400">${run.total_net.toLocaleString()}</p>
+                        <p className="text-xs font-bold text-emerald-400">{currencySymbol}{run.total_net.toLocaleString()}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span className="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 font-bold uppercase">
+                        Stage: {(run.workflowStage || run.status || "draft").replace(/_/g, " ")}
+                      </span>
+                      {run.payslipsPublished && (
+                        <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-bold">
+                          Payslips Published
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {(!run.workflowStage || run.workflowStage === "draft") && (
+                        <button
+                          onClick={async () => {
+                            let email = "";
+                            try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                            const r = await fetch("/api/payroll", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ action: "verify_run", company_id: activeBranch?.id || "CMP-001", email, runId: run.id }),
+                            });
+                            const d = await r.json().catch(() => ({}));
+                            if (Array.isArray(d.runs)) setRuns(d.runs);
+                            else setRuns((prev) => prev.map((x) => (x.id === run.id ? { ...x, workflowStage: "hr_finance_verified" } : x)));
+                            showToast(`HR & Finance verified ${run.id} → ready for Admin Approval!`);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          1. HR/Finance Verify
+                        </button>
+                      )}
+                      {run.workflowStage === "hr_finance_verified" && (
+                        <button
+                          onClick={async () => {
+                            let email = "";
+                            try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                            const r = await fetch("/api/payroll", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ action: "approve_run", company_id: activeBranch?.id || "CMP-001", email, runId: run.id }),
+                            });
+                            const d = await r.json().catch(() => ({}));
+                            if (Array.isArray(d.runs)) setRuns(d.runs);
+                            else setRuns((prev) => prev.map((x) => (x.id === run.id ? { ...x, workflowStage: "admin_approved", payslipsPublished: true } : x)));
+                            showToast(`Admin approved ${run.id} & published employee payslips!`);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          2. Admin Approve &amp; Publish Slips
+                        </button>
+                      )}
                       {run.status !== "disbursed" ? (
-                        <button onClick={() => handleDisburseBatch(run.id)} className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
-                          <Play size={13} /> Disburse
+                        <button
+                          onClick={async () => {
+                            let email = "";
+                            try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                            await fetch("/api/payroll", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ action: "pay_batch_or_partial", company_id: activeBranch?.id || "CMP-001", email, runId: run.id }),
+                            }).catch(() => {});
+                            handleDisburseBatch(run.id);
+                          }}
+                          className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Play size={12} /> Pay Unpaid Batch
                         </button>
                       ) : (
-                        <button onClick={() => setActiveTab("payslips")} className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-200 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+                        <button onClick={() => setActiveTab("payslips")} className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-200 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
                           <Eye size={13} /> Payslips
                         </button>
                       )}

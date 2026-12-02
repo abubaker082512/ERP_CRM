@@ -9,6 +9,22 @@ import {
 
 export const dynamic = "force-dynamic";
 
+export type ApprovalModuleType =
+  | "leave"
+  | "expense"
+  | "purchase"
+  | "sales_discount"
+  | "task"
+  | "hiring"
+  | "salary_revision"
+  | "payroll_run"
+  | "payroll_deduction"
+  | "invoice_publish"
+  | "attendance_correction"
+  | "recording_access"
+  | "buyer_scrub"
+  | "policy_correction";
+
 export interface ApprovalRequest {
   id: string;
   companyId: string;
@@ -18,13 +34,21 @@ export interface ApprovalRequest {
   approverId: string | null;
   approverName: string;
   approverEmail: string;
-  module: "leave" | "expense" | "purchase" | "sales_discount" | "task";
+  module: ApprovalModuleType;
   referenceId?: string;
   title: string;
   description?: string;
   amount: number;
   status: "pending" | "approved" | "rejected";
   reviewerNotes?: string;
+  recordVersion?: number;
+  auditHistory?: {
+    version: number;
+    actor: string;
+    status: string;
+    remarks: string;
+    timestampUtc: string;
+  }[];
   createdAt: string;
   decidedAt?: string | null;
 }
@@ -151,6 +175,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Request title is required" }, { status: 400 });
     }
 
+    const nowUtc = new Date().toISOString();
     const item: ApprovalRequest = {
       id: `APR-${Date.now()}`,
       companyId: clusterId,
@@ -166,7 +191,17 @@ export async function POST(req: NextRequest) {
       description: body.description || "",
       amount: Number(body.amount || 0),
       status: "pending",
-      createdAt: new Date().toISOString(),
+      recordVersion: 1,
+      auditHistory: [
+        {
+          version: 1,
+          actor: requesterEmail || body.requesterName || "Requester",
+          status: "pending",
+          remarks: String(body.description || "Submitted for approval"),
+          timestampUtc: nowUtc,
+        },
+      ],
+      createdAt: nowUtc,
       decidedAt: null,
     };
 
@@ -230,11 +265,26 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Approval request not found" }, { status: 404 });
     }
 
+    const prev = list[idx];
+    const nextVer = (prev.recordVersion || 1) + 1;
+    const decidedUtc = new Date().toISOString();
+    const nextStatus = status === "approved" || status === "rejected" ? status : prev.status;
     const updated: ApprovalRequest = {
-      ...list[idx],
-      status: status === "approved" || status === "rejected" ? status : list[idx].status,
-      reviewerNotes: reviewerNotes !== undefined ? reviewerNotes : list[idx].reviewerNotes,
-      decidedAt: new Date().toISOString(),
+      ...prev,
+      status: nextStatus,
+      reviewerNotes: reviewerNotes !== undefined ? reviewerNotes : prev.reviewerNotes,
+      recordVersion: nextVer,
+      auditHistory: [
+        {
+          version: nextVer,
+          actor: requesterEmail || "Approver",
+          status: nextStatus,
+          remarks: String(reviewerNotes || `Marked ${nextStatus}`),
+          timestampUtc: decidedUtc,
+        },
+        ...(prev.auditHistory || []),
+      ],
+      decidedAt: decidedUtc,
     };
 
     const next = [...list];

@@ -11,6 +11,22 @@ import { getSubordinateIds, getSuperiorChain } from "@/lib/hierarchyUtils";
 import { CheckCircle2, XCircle, Clock, Send, GitBranch, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 
+type EnterpriseApprovalModule =
+  | "leave"
+  | "expense"
+  | "purchase"
+  | "sales_discount"
+  | "hiring"
+  | "salary_revision"
+  | "payroll_run"
+  | "payroll_deduction"
+  | "loan_advance"
+  | "attendance_correction"
+  | "buyer_scrub"
+  | "recording_access"
+  | "journal_reversal"
+  | "separation_fnf";
+
 interface ApprovalItem {
   id: string;
   companyId: string;
@@ -20,11 +36,12 @@ interface ApprovalItem {
   approverId: string | null;
   approverName: string;
   approverEmail: string;
-  module: "leave" | "expense" | "purchase" | "sales_discount";
+  module: EnterpriseApprovalModule;
   title: string;
   description?: string;
   amount: number;
   status: "pending" | "approved" | "rejected";
+  recordVersion?: number;
   reviewerNotes?: string;
   createdAt: string;
   decidedAt?: string | null;
@@ -41,7 +58,7 @@ export default function ApprovalsInboxPage() {
   const [viewTab, setViewTab] = useState<"inbox" | "mine" | "team">("inbox");
 
   // Submit new request form
-  const [reqModule, setReqModule] = useState<"leave" | "expense" | "purchase" | "sales_discount">("expense");
+  const [reqModule, setReqModule] = useState<EnterpriseApprovalModule>("expense");
   const [reqTitle, setReqTitle] = useState("");
   const [reqAmount, setReqAmount] = useState("");
   const [reqDesc, setReqDesc] = useState("");
@@ -289,6 +306,16 @@ export default function ApprovalsInboxPage() {
               >
                 <option value="expense">Expense Reimbursement</option>
                 <option value="leave">Leave / Time Off</option>
+                <option value="hiring">Vacancy / Hiring Requisition</option>
+                <option value="salary_revision">Salary Revision / Increment</option>
+                <option value="payroll_run">Payroll Batch Verification / Sign-Off</option>
+                <option value="payroll_deduction">HR / Admin Disciplinary Deduction Review</option>
+                <option value="loan_advance">Employee Loan / Salary Advance</option>
+                <option value="attendance_correction">Biometric / Shift Attendance Correction</option>
+                <option value="buyer_scrub">External Buyer Scrub / Dispute Resolution</option>
+                <option value="recording_access">24h Stream-Only Call Recording Access</option>
+                <option value="journal_reversal">Locked Period Accounting Reversal</option>
+                <option value="separation_fnf">Exit Clearance &amp; Full-and-Final Settlement</option>
                 <option value="purchase">Purchase Order Approval</option>
                 <option value="sales_discount">Sales Quote Discount Override</option>
               </select>
@@ -370,8 +397,13 @@ export default function ApprovalsInboxPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-500/15 text-purple-400 border border-purple-500/30">
-                          {item.module.replace("_", " ")}
+                          {item.module.replace(/_/g, " ")}
                         </span>
+                        {item.recordVersion && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+                            v{item.recordVersion}
+                          </span>
+                        )}
                         <span className={`text-sm font-bold ${isLight ? "text-slate-900" : "text-white"}`}>{item.title}</span>
                       </div>
                       <div className={`text-xs ${isLight ? "text-slate-600" : "text-gray-400"}`}>

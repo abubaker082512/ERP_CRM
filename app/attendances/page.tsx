@@ -1,762 +1,642 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import { useBranchContext } from "@/lib/branchContext";
 import {
-    UserCheck,
-    LogIn,
-    LogOut,
-    Clock,
-    Calendar,
-    Users,
-    CheckCircle2,
-    AlertCircle,
-    Plus,
-    Download,
-    Sparkles,
-    Trash2,
-    X,
-    Building2,
-    Filter,
-    Fingerprint,
-    ScanFace,
-    Wifi,
-    MapPin,
-    Cpu,
-    RefreshCw,
-    Check,
-    Radio
+  UserCheck,
+  Clock,
+  Cpu,
+  RefreshCw,
+  CheckCircle2,
+  Plus,
+  Lock,
+  Sparkles,
+  Upload,
+  Calendar,
+  X,
 } from "lucide-react";
 
 const MENU_ITEMS = [
-    { name: "Attendance Register", href: "/attendances" },
-    { name: "Biometric & Machine Sync", href: "/attendances" },
-    { name: "Kiosk Mode", href: "/attendances/kiosk" },
-    { name: "Timesheets", href: "/timesheets" },
+  { name: "Attendance & Shifts", href: "/attendances" },
+  { name: "HRMS & Probation", href: "/employees" },
+  { name: "Payroll Handoff", href: "/payroll" },
+  { name: "Timesheets", href: "/timesheets" },
 ];
 
-export type AttendanceRecord = {
-    id: string;
-    employee_name: string;
-    department: string;
-    check_in: string;
-    check_out: string | null;
-    worked_hours: number;
-    status: "present" | "late" | "on_leave";
-    source: "biometric_thumb" | "face_terminal" | "office_ip" | "manual" | "kiosk";
-    avatarBg: string;
-};
-
-export type BiometricDevice = {
-    id: string;
-    name: string;
-    location: string;
-    type: "fingerprint" | "face_ai" | "rfid" | "ip_network";
-    ipAddress: string;
-    port: number;
-    status: "online" | "syncing" | "offline";
-    lastSync: string;
-    punchCountToday: number;
-};
-
-const INITIAL_DEVICES: BiometricDevice[] = [];
-
-const INITIAL_ATTENDANCE: AttendanceRecord[] = [];
-
 export default function AttendancePage() {
-    const { activeBranch, getEntityStorageKey } = useBranchContext();
-    const [attendances, setAttendances] = useState<AttendanceRecord[]>([]);
-    const [devices, setDevices] = useState<BiometricDevice[]>([]);
-    const [activeTab, setActiveTab] = useState<"register" | "hardware">("register");
-    const [isCheckedIn, setIsCheckedIn] = useState(false);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [selectedStatus, setSelectedStatus] = useState<string>("all");
-    const [toastMsg, setToastMsg] = useState("");
-    const [isSyncing, setIsSyncing] = useState(false);
+  const { activeBranch } = useBranchContext();
+  const [activeTab, setActiveTab] = useState<"register" | "shifts" | "corrections" | "cycles" | "hardware">("register");
+  const [logs, setLogs] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [devices, setDevices] = useState<any[]>([]);
+  const [corrections, setCorrections] = useState<any[]>([]);
+  const [closedCycles, setClosedCycles] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
+  const [toast, setToast] = useState("");
+  const [syncing, setSyncing] = useState(false);
 
-    // Modals
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-    const [isAddDeviceOpen, setIsAddDeviceOpen] = useState(false);
+  // ZKTeco / Punch Sync Modal
+  const [isPunchModalOpen, setIsPunchModalOpen] = useState(false);
+  const [punchForm, setPunchForm] = useState({
+    biometricId: "ZK-1001",
+    employeeName: "Zainab Tariq",
+    shiftName: "Night Shift (20:00-05:00)",
+    punchInIso: new Date().toISOString().slice(0, 16),
+    punchOutIso: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 16),
+  });
 
-    // Manual Log State
-    const [manualEmpName, setManualEmpName] = useState("Staff Member");
-    const [manualDept, setManualDept] = useState("Operations");
-    const [manualCheckIn, setManualCheckIn] = useState("09:00");
-    const [manualCheckOut, setManualCheckOut] = useState("17:30");
-    const [manualSource, setManualSource] = useState<AttendanceRecord["source"]>("biometric_thumb");
+  // Cycle Close Form (Configurable 26th-25th or 1st-30th)
+  const [cycleStart, setCycleStart] = useState("2026-10-26");
+  const [cycleEnd, setCycleEnd] = useState("2026-11-25");
+  const [scheduledDays, setScheduledDays] = useState(26);
 
-    // Add Machine Form State
-    const [devName, setDevName] = useState("");
-    const [devLoc, setDevLoc] = useState(activeBranch?.location || "Headquarters Main Gate");
-    const [devType, setDevType] = useState<BiometricDevice["type"]>("fingerprint");
-    const [devIp, setDevIp] = useState("192.168.1.205");
-    const [devPort, setDevPort] = useState(4370);
+  // Correction Form
+  const [corrForm, setCorrForm] = useState({
+    empCode: "BRX-EMP-0001",
+    employeeName: "Zainab Tariq",
+    attributedShiftDate: new Date().toISOString().slice(0, 10),
+    requestedPunchIn: "20:05",
+    requestedPunchOut: "05:00",
+    reason: "Missed ZKTeco thumb scan at floor turnstile",
+  });
 
-    // Entity-scoped data loading
-    useEffect(() => {
-        if (!activeBranch) return;
+  // Hardware Form
+  const [devForm, setDevForm] = useState({
+    name: "ZKTeco SpeedFace-V5L — Floor 2",
+    ipAddress: "192.168.1.205",
+    port: 4370,
+    location: "Main Call Center Gate",
+  });
 
-        const attKey = getEntityStorageKey("attendances");
-        const devKey = getEntityStorageKey("attendance_devices");
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 4500);
+  };
 
-        const savedAtt = localStorage.getItem(attKey);
-        if (savedAtt) {
-            try { setAttendances(JSON.parse(savedAtt)); } catch { setAttendances([]); }
-        } else {
-            setAttendances([]);
-        }
+  const getAuth = useCallback(() => {
+    const companyId = activeBranch?.id || "CMP-001";
+    let email = "";
+    try {
+      email = JSON.parse(localStorage.getItem("user") || "{}").email || "";
+    } catch {}
+    return { companyId, email };
+  }, [activeBranch?.id]);
 
-        const savedDev = localStorage.getItem(devKey);
-        if (savedDev) {
-            try { setDevices(JSON.parse(savedDev)); } catch { setDevices([]); }
-        } else {
-            setDevices([]);
-        }
-    }, [activeBranch?.id]);
+  const loadData = useCallback(async () => {
+    const { companyId, email } = getAuth();
+    try {
+      const res = await fetch(
+        `/api/attendances?company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(email)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const d = await res.json();
+        setLogs(Array.isArray(d.logs) ? d.logs : []);
+        setShifts(Array.isArray(d.shifts) ? d.shifts : []);
+        setDevices(Array.isArray(d.devices) ? d.devices : []);
+        setCorrections(Array.isArray(d.corrections) ? d.corrections : []);
+        setClosedCycles(Array.isArray(d.closedCycles) ? d.closedCycles : []);
+      }
+    } catch {}
+  }, [getAuth]);
 
-    const showToast = (msg: string) => {
-        setToastMsg(msg);
-        setTimeout(() => setToastMsg(""), 5000);
-    };
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
-    const persistAttendances = (updated: AttendanceRecord[]) => {
-        setAttendances(updated);
-        try {
-            const key = getEntityStorageKey("attendances");
-            localStorage.setItem(key, JSON.stringify(updated));
-        } catch {}
-    };
-
-    const persistDevices = (updated: BiometricDevice[]) => {
-        setDevices(updated);
-        try {
-            const key = getEntityStorageKey("attendance_devices");
-            localStorage.setItem(key, JSON.stringify(updated));
-        } catch {}
-    };
-
-    const handleKioskToggle = () => {
-        if (!isCheckedIn) {
-            setIsCheckedIn(true);
-            const newAtt: AttendanceRecord = {
-                id: `ATT-${Date.now()}`,
-                employee_name: "Active Administrator",
-                department: "Executive Management",
-                check_in: new Date().toISOString(),
-                check_out: null,
-                worked_hours: 0.1,
-                status: "present",
-                source: "office_ip",
-                avatarBg: "bg-indigo-600"
-            };
-            const updated = [newAtt, ...attendances];
-            persistAttendances(updated);
-            showToast("🟢 Successfully Clocked IN via Office IP Network!");
-        } else {
-            setIsCheckedIn(false);
-            const updated = attendances.map((a, idx) => idx === 0 ? { ...a, check_out: new Date().toISOString(), worked_hours: 7.8 } : a);
-            persistAttendances(updated);
-            showToast("🔴 Successfully Clocked OUT for today!");
-        }
-    };
-
-    const handleSyncAllDevices = () => {
-        setIsSyncing(true);
-        setTimeout(() => {
-            setIsSyncing(false);
-            const updated = devices.map(d => ({ ...d, lastSync: "Just now", status: "online" as const }));
-            persistDevices(updated);
-            showToast("⚡ Biometric & Face Machine Logs synchronized successfully!");
-        }, 1200);
-    };
-
-    const handleCreateDevice = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!devName.trim() || !devIp.trim()) return;
-
-        const newDev: BiometricDevice = {
-            id: `DEV-00${devices.length + 1}`,
-            name: devName.trim(),
-            location: devLoc,
-            type: devType,
-            ipAddress: devIp.trim(),
-            port: Number(devPort) || 4370,
-            status: "online",
-            lastSync: "Just now",
-            punchCountToday: 0
-        };
-
-        const updated = [...devices, newDev];
-        persistDevices(updated);
-        setIsAddDeviceOpen(false);
-        setDevName("");
-        showToast(`🔌 Connected new terminal: "${newDev.name}" (${newDev.ipAddress}:${newDev.port})`);
-    };
-
-    const handleDeleteDevice = (id: string, name: string) => {
-        if (confirm(`Disconnect machine "${name}"?`)) {
-            const updated = devices.filter(d => d.id !== id);
-            persistDevices(updated);
-            showToast(`🗑️ Disconnected machine "${name}"`);
-        }
-    };
-
-    const handleManualLog = (e: React.FormEvent) => {
-        e.preventDefault();
-        const newAtt: AttendanceRecord = {
-            id: `ATT-${Date.now()}`,
-            employee_name: manualEmpName,
-            department: manualDept,
-            check_in: `2026-03-09T${manualCheckIn}:00Z`,
-            check_out: `2026-03-09T${manualCheckOut}:00Z`,
-            worked_hours: 8.5,
-            status: "present",
-            source: manualSource,
-            avatarBg: "bg-purple-600"
-        };
-        setAttendances([newAtt, ...attendances]);
-        setIsAddModalOpen(false);
-        showToast(`✅ Logged attendance entry for ${manualEmpName}!`);
-    };
-
-    const handleExportCSV = () => {
-        const headers = ["Record ID", "Employee", "Department", "Check In", "Check Out", "Worked Hours", "Source / Device", "Status"];
-        const rows = attendances.map(a => [
-            a.id,
-            `"${a.employee_name}"`,
-            `"${a.department}"`,
-            `"${a.check_in}"`,
-            `"${a.check_out || 'Active'}"`,
-            a.worked_hours,
-            a.source,
-            a.status
-        ]);
-        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `beraxis_attendance_register_${new Date().toISOString().split("T")[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        showToast("📥 Exported Attendance Register CSV!");
-    };
-
-    const activePresentCount = attendances.filter(a => a.status === "present" && !a.check_out).length;
-    const lateCount = attendances.filter(a => a.status === "late").length;
-    const onLeaveCount = attendances.filter(a => a.status === "on_leave").length;
-
-    const filteredAttendances = attendances.filter(a => {
-        const matchesStatus = selectedStatus === "all" || a.status === selectedStatus;
-        const matchesSearch =
-            a.employee_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            a.department.toLowerCase().includes(searchQuery.toLowerCase());
-        return matchesStatus && matchesSearch;
+  const postAtt = async (payload: Record<string, any>) => {
+    const { companyId, email } = getAuth();
+    const res = await fetch("/api/attendances", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ company_id: companyId, email, ...payload }),
     });
+    const d = await res.json().catch(() => ({}));
+    if (d.success) await loadData();
+    return d;
+  };
 
+  const handleSampleBiometricSync = async () => {
+    setSyncing(true);
+    try {
+      const d = await postAtt({
+        action: "sync_punches",
+        punches: [
+          {
+            biometricId: "ZK-1001",
+            employeeName: "Zainab Tariq",
+            shiftName: "Night Shift (20:00-05:00)",
+            punchInIso: "2026-11-24T20:10:00.000Z", // Within 15m grace -> present!
+            punchOutIso: "2026-11-25T05:30:00.000Z", // +0.33h extra logged, no auto OT!
+            source: "zkteco_sync",
+          },
+          {
+            biometricId: "ZK-1002",
+            employeeName: "Hamza Siddiqui",
+            shiftName: "Night Shift (20:00-05:00)",
+            punchInIso: "2026-11-25T00:15:00.000Z", // After midnight -> attributed to 2026-11-24 overnight shift start!
+            punchOutIso: "2026-11-25T05:05:00.000Z",
+            source: "zkteco_sync",
+          },
+        ],
+      });
+      showToast(`Synchronized ${d.syncedCount || 0} ZKTeco punch timestamps (15m grace + overnight shift attribution applied)!`);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const filteredLogs = logs.filter((l) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
     return (
-        <div className="flex flex-col min-h-screen bg-[#0a0d14] text-white">
-            <StandardModuleHeader
-                moduleName="Attendances"
-                moduleIcon={<UserCheck size={20} className="text-orange-400" />}
-                menuItems={MENU_ITEMS}
-                searchPlaceholder="Search attendance logs, employee, department..."
-                onSearch={setSearchQuery}
-                onNewClick={() => setIsAddModalOpen(true)}
-                newButtonText="+ Manual Check-In"
-            />
+      String(l.employeeName || "").toLowerCase().includes(q) ||
+      String(l.empCode || "").toLowerCase().includes(q) ||
+      String(l.biometricId || "").toLowerCase().includes(q)
+    );
+  });
 
-            {/* Toast Notification */}
-            {toastMsg && (
-                <div className="fixed top-16 right-6 z-50 bg-orange-600 text-white px-5 py-3 rounded-xl shadow-2xl shadow-orange-900/50 flex items-center gap-3 border border-orange-400 animate-in fade-in slide-in-from-top-4 duration-300">
-                    <Sparkles size={18} className="animate-spin text-orange-200" />
-                    <span className="text-xs font-bold">{toastMsg}</span>
-                </div>
-            )}
+  return (
+    <div className="flex flex-col min-h-screen bg-[#0B101E] text-white">
+      {toast && (
+        <div className="fixed top-16 right-6 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl flex items-center gap-2">
+          <Sparkles size={14} /> {toast}
+        </div>
+      )}
 
-            <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
-                {/* Punch Clock & Automated Hardware Banner */}
-                <div className="galaxy-card p-5 bg-[#111622] rounded-3xl border border-gray-800 flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
-                    <div className="flex items-center gap-4">
-                        <div className="p-3.5 rounded-2xl bg-orange-500/10 text-orange-400 border border-orange-500/20 shadow-md">
-                            <Clock size={28} />
+      <StandardModuleHeader
+        moduleName="Biometric & Shift Attendance"
+        moduleIcon={<UserCheck size={20} />}
+        menuItems={MENU_ITEMS}
+        searchPlaceholder="Search ZKTeco ID, Emp Code, or staff name..."
+        onSearch={setSearch}
+        onNewClick={() => setIsPunchModalOpen(true)}
+        newButtonLabel="+ Log / Import Punch"
+      />
+
+      <div className="flex-1 p-5 sm:p-6 max-w-7xl mx-auto w-full space-y-6">
+        {/* Top ZKTeco & Cycle Banner */}
+        <div className="bg-[#141A28] border border-gray-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-white">
+              ZKTeco Biometric Sync, Shift Rules (15m Grace &amp; Overnight) &amp; Cycle Lock
+            </h2>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Synchronizes device punch timestamps only (no fingerprint templates). Overnight shifts attribute post-midnight punches to shift start date.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleSampleBiometricSync}
+              disabled={syncing}
+              className="px-4 py-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600 border border-cyan-500/40 text-cyan-300 hover:text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
+            >
+              <RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> Sync ZKTeco Punches
+            </button>
+            <button
+              onClick={() => setIsPunchModalOpen(true)}
+              className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload size={14} /> Manual / CSV Fallback
+            </button>
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-[#141A28] border border-gray-800 rounded-2xl p-4">
+            <span className="text-[10px] font-bold uppercase text-gray-400">Synchronized Punches</span>
+            <div className="text-2xl font-black text-emerald-400 mt-1">{logs.length}</div>
+            <p className="text-[11px] text-gray-400">Deduplicated timestamps</p>
+          </div>
+          <div className="bg-[#141A28] border border-gray-800 rounded-2xl p-4">
+            <span className="text-[10px] font-bold uppercase text-gray-400">Late (&gt;15m Grace)</span>
+            <div className="text-2xl font-black text-amber-400 mt-1">
+              {logs.filter((l) => l.status === "late").length}
+            </div>
+            <p className="text-[11px] text-gray-400">Half-day: {logs.filter((l) => l.status === "half_day").length}</p>
+          </div>
+          <div className="bg-[#141A28] border border-gray-800 rounded-2xl p-4">
+            <span className="text-[10px] font-bold uppercase text-gray-400">Pending Corrections</span>
+            <div className="text-2xl font-black text-cyan-300 mt-1">
+              {corrections.filter((c) => c.status === "pending_hr").length}
+            </div>
+            <p className="text-[11px] text-gray-400">Employee Req → HR Approval</p>
+          </div>
+          <div className="bg-[#141A28] border border-gray-800 rounded-2xl p-4">
+            <span className="text-[10px] font-bold uppercase text-gray-400">Closed Payroll Cycles</span>
+            <div className="text-2xl font-black text-purple-400 mt-1">{closedCycles.length}</div>
+            <p className="text-[11px] text-gray-400">26th–25th / Custom Lock</p>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="inline-flex flex-wrap p-1 rounded-2xl bg-[#141A28] border border-gray-800 gap-1 text-xs font-bold">
+          {(
+            [
+              { id: "register", label: `Punch Register (${logs.length})` },
+              { id: "shifts", label: `Shift Rules & Grace (${shifts.length})` },
+              { id: "corrections", label: `HR Corrections (${corrections.length})` },
+              { id: "cycles", label: `26th–25th Cycle Lock & Payroll Handoff (${closedCycles.length})` },
+              { id: "hardware", label: `ZKTeco Terminals (${devices.length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`px-3.5 py-2 rounded-xl cursor-pointer transition ${
+                activeTab === t.id ? "bg-orange-600 text-white" : "text-gray-400 hover:text-white"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* TAB 1: PUNCH REGISTER */}
+        {activeTab === "register" && (
+          <div className="bg-[#141A28] border border-gray-800 rounded-2xl overflow-hidden">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[#0B101E] border-b border-gray-800 text-gray-400 uppercase text-[10px]">
+                <tr>
+                  <th className="px-4 py-3">Employee &amp; ZKTeco ID</th>
+                  <th className="px-4 py-3">Shift &amp; Attributed Date</th>
+                  <th className="px-4 py-3">Punch In / Out (UTC)</th>
+                  <th className="px-4 py-3">Hours &amp; Extra Logged</th>
+                  <th className="px-4 py-3">Rule Outcome</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-800/70">
+                {filteredLogs.map((l) => (
+                  <tr key={l.id} className="hover:bg-white/[0.03]">
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-white">{l.employeeName}</div>
+                      <div className="text-[10px] font-mono text-gray-400">
+                        {l.empCode} · Device ID: <span className="text-cyan-300">{l.biometricId}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="text-gray-200">{l.shiftName}</div>
+                      <div className="text-[10px] text-purple-300 font-mono">
+                        Shift Start Date: {l.attributedShiftDate}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-gray-300">
+                      <div>IN: {l.punchInIso}</div>
+                      <div className="text-gray-500">OUT: {l.punchOutIso || "Active"}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-white">{l.workedHours}h</div>
+                      {l.extraHoursLogged > 0 && (
+                        <div className="text-[10px] text-cyan-300">
+                          +{l.extraHoursLogged}h extra (no auto-OT)
                         </div>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h2 className="text-xl font-bold text-white">Automated Attendance & Hardware Sync</h2>
-                                <span className="text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                    <Radio size={10} className="animate-pulse" /> 4 Devices Online
-                                </span>
-                            </div>
-                            <p className="text-xs text-gray-400 mt-1">
-                                Syncing Thumb Impression biometric scanners, Face AI cameras, and Office IP auto-checkin.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 flex-wrap">
-                        <button
-                            onClick={handleSyncAllDevices}
-                            disabled={isSyncing}
-                            className="bg-gray-800 hover:bg-gray-700 text-cyan-300 border border-cyan-500/30 px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm active:scale-95 disabled:opacity-50"
-                        >
-                            <RefreshCw size={14} className={isSyncing ? "animate-spin text-cyan-400" : "text-cyan-400"} />
-                            {isSyncing ? "Syncing Logs..." : "Sync Biometric Hardware"}
-                        </button>
-
-                        <button
-                            onClick={handleKioskToggle}
-                            className={`px-5 py-2.5 rounded-xl text-xs font-bold shadow-lg transition flex items-center gap-2 active:scale-95 ${
-                                isCheckedIn
-                                    ? "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-rose-600/30"
-                                    : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30"
-                            }`}
-                        >
-                            {isCheckedIn ? <LogOut size={15} /> : <LogIn size={15} />}
-                            {isCheckedIn ? "Punch Clock OUT" : "Punch Clock IN"}
-                        </button>
-                    </div>
-                </div>
-
-                {/* KPI Metrics */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="galaxy-card p-4 border border-emerald-500/20 bg-emerald-950/10 rounded-2xl flex items-center justify-between shadow-xl">
-                        <div>
-                            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Actively Present</p>
-                            <h3 className="text-2xl font-bold text-emerald-400 mt-1">{activePresentCount} Staff</h3>
-                            <p className="text-xs text-gray-400 mt-0.5">Checked in on-shift</p>
-                        </div>
-                        <div className="p-3 bg-emerald-500/20 rounded-xl text-emerald-400">
-                            <CheckCircle2 size={22} />
-                        </div>
-                    </div>
-
-                    <div className="galaxy-card p-4 border border-amber-500/20 bg-amber-950/10 rounded-2xl flex items-center justify-between shadow-xl">
-                        <div>
-                            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Late Arrivals</p>
-                            <h3 className="text-2xl font-bold text-amber-400 mt-1">{lateCount} Staff</h3>
-                            <p className="text-xs text-gray-400 mt-0.5">After 09:00 AM window</p>
-                        </div>
-                        <div className="p-3 bg-amber-500/20 rounded-xl text-amber-400">
-                            <Clock size={22} />
-                        </div>
-                    </div>
-
-                    <div className="galaxy-card p-4 border border-blue-500/20 bg-blue-950/10 rounded-2xl flex items-center justify-between shadow-xl">
-                        <div>
-                            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">On Approved Leave</p>
-                            <h3 className="text-2xl font-bold text-blue-400 mt-1">{onLeaveCount} Staff</h3>
-                            <p className="text-xs text-gray-400 mt-0.5">Vacation / Sick leave</p>
-                        </div>
-                        <div className="p-3 bg-blue-500/20 rounded-xl text-blue-400">
-                            <Calendar size={22} />
-                        </div>
-                    </div>
-
-                    <div className="galaxy-card p-4 border border-cyan-500/20 bg-cyan-950/10 rounded-2xl flex items-center justify-between shadow-xl">
-                        <div>
-                            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Connected Machines</p>
-                            <h3 className="text-2xl font-bold text-cyan-400 mt-1">{devices.length} Terminals</h3>
-                            <p className="text-xs text-gray-400 mt-0.5">Biometric & IP Sync</p>
-                        </div>
-                        <div className="p-3 bg-cyan-500/20 rounded-xl text-cyan-400">
-                            <Cpu size={22} />
-                        </div>
-                    </div>
-                </div>
-
-                {/* View Switcher & Actions */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#111622] p-4 rounded-2xl border border-gray-800">
-                    <div className="flex bg-gray-900/80 p-1 rounded-xl border border-gray-800">
-                        <button
-                            onClick={() => setActiveTab("register")}
-                            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition ${
-                                activeTab === "register" ? "bg-orange-600 text-white shadow-md" : "text-gray-400 hover:text-white"
-                            }`}
-                        >
-                            Attendance Logs ({attendances.length})
-                        </button>
-                        <button
-                            onClick={() => setActiveTab("hardware")}
-                            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition flex items-center gap-1.5 ${
-                                activeTab === "hardware" ? "bg-orange-600 text-white shadow-md" : "text-gray-400 hover:text-white"
-                            }`}
-                        >
-                            <Cpu size={14} /> Biometric & Machine Terminals ({devices.length})
-                        </button>
-                    </div>
-
-                    <div className="flex items-center gap-2.5">
-                        <button
-                            onClick={handleExportCSV}
-                            className="bg-gray-800/90 hover:bg-gray-700 text-gray-200 border border-gray-700 px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"
-                        >
-                            <Download size={14} className="text-emerald-400" /> Export CSV
-                        </button>
-
-                        {activeTab === "hardware" ? (
-                            <button
-                                onClick={() => setIsAddDeviceOpen(true)}
-                                className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30 transition flex items-center gap-1.5"
-                            >
-                                <Plus size={15} /> + Add Biometric Device
-                            </button>
-                        ) : (
-                            <button
-                                onClick={() => setIsAddModalOpen(true)}
-                                className="bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-lg shadow-orange-600/30 transition flex items-center gap-1.5"
-                            >
-                                <Plus size={15} /> + Manual Attendance Record
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* TAB 1: ATTENDANCE REGISTER */}
-                {activeTab === "register" && (
-                    <>
-                        {filteredAttendances.length === 0 ? (
-                            <div className="galaxy-card bg-[#111622]/70 border border-dashed border-gray-800 rounded-3xl p-12 text-center flex flex-col items-center justify-center space-y-4 shadow-xl">
-                                <div className="w-16 h-16 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center shadow-inner">
-                                    <Clock size={32} />
-                                </div>
-                                <div className="space-y-1">
-                                    <h3 className="text-lg font-bold text-white">No Attendance Punches Recorded</h3>
-                                    <p className="text-xs text-gray-400 max-w-sm">
-                                        {activeBranch?.name ? `No attendance activity has been clocked for "${activeBranch.name}".` : "Clock in via Kiosk / IP Subnet or add manual attendance logs."}
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <button
-                                        onClick={handleKioskToggle}
-                                        className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg shadow-emerald-600/20 flex items-center gap-2 cursor-pointer transition-all hover:scale-105"
-                                    >
-                                        <LogIn size={16} /> Quick Clock IN
-                                    </button>
-                                    <button
-                                        onClick={() => setIsAddModalOpen(true)}
-                                        className="bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white font-semibold text-xs px-4 py-2.5 rounded-xl border border-gray-700 flex items-center gap-2 cursor-pointer transition"
-                                    >
-                                        <Plus size={15} /> + Manual Log
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="galaxy-card bg-[#111622] rounded-2xl border border-gray-800 overflow-hidden shadow-2xl">
-                                <table className="w-full text-left text-sm text-gray-300">
-                                    <thead className="bg-gray-900/90 text-gray-400 uppercase text-[11px] font-bold border-b border-gray-800 tracking-wider">
-                                        <tr>
-                                            <th className="px-4 py-3">Employee</th>
-                                            <th className="px-4 py-3">Department</th>
-                                            <th className="px-4 py-3">Clock In</th>
-                                            <th className="px-4 py-3">Clock Out</th>
-                                            <th className="px-4 py-3">Worked Hours</th>
-                                            <th className="px-4 py-3">Ingestion Channel</th>
-                                            <th className="px-4 py-3">Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-800/60">
-                                        {filteredAttendances.map(att => (
-                                            <tr key={att.id} className="hover:bg-gray-800/40">
-                                                <td className="px-4 py-3.5 font-bold text-white flex items-center gap-2.5">
-                                                    <div className={`w-8 h-8 rounded-xl ${att.avatarBg} text-white font-bold flex items-center justify-center text-xs`}>
-                                                        {att.employee_name.split(" ").map(n => n[0]).join("")}
-                                                    </div>
-                                                    <span>{att.employee_name}</span>
-                                                </td>
-                                                <td className="px-4 py-3.5 text-xs text-gray-300">{att.department}</td>
-                                                <td className="px-4 py-3.5 text-xs font-mono text-emerald-400">
-                                                    {att.check_in.includes("T") ? att.check_in.split("T")[1].slice(0, 5) : att.check_in}
-                                                </td>
-                                                <td className="px-4 py-3.5 text-xs font-mono text-gray-400">
-                                                    {att.check_out ? (att.check_out.includes("T") ? att.check_out.split("T")[1].slice(0, 5) : att.check_out) : <span className="text-amber-400 font-bold">Active Shift</span>}
-                                                </td>
-                                                <td className="px-4 py-3.5 text-xs font-mono font-bold text-gray-200">
-                                                    {att.worked_hours.toFixed(1)} hrs
-                                                </td>
-                                                <td className="px-4 py-3.5 text-xs">
-                                                    {att.source === "face_terminal" && (
-                                                        <span className="inline-flex items-center gap-1 text-cyan-400 font-semibold bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
-                                                            <ScanFace size={12} /> Face AI Camera
-                                                        </span>
-                                                    )}
-                                                    {att.source === "biometric_thumb" && (
-                                                        <span className="inline-flex items-center gap-1 text-purple-400 font-semibold bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">
-                                                            <Fingerprint size={12} /> Thumb Machine
-                                                        </span>
-                                                    )}
-                                                    {att.source === "office_ip" && (
-                                                        <span className="inline-flex items-center gap-1 text-blue-400 font-semibold bg-blue-500/10 px-2 py-0.5 rounded border border-blue-500/20">
-                                                            <Wifi size={12} /> Office IP Subnet
-                                                        </span>
-                                                    )}
-                                                    {att.source === "manual" && (
-                                                        <span className="text-gray-400 text-xs">Manual HR Entry</span>
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-3.5">
-                                                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                                                        att.status === "present" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" :
-                                                        att.status === "late" ? "bg-amber-500/10 text-amber-400 border-amber-500/30" : "bg-blue-500/10 text-blue-400 border-blue-500/30"
-                                                    }`}>
-                                                        {att.status}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          l.status === "present"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : l.status === "late"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : "bg-rose-500/20 text-rose-300"
+                        }`}
+                      >
+                        {l.status.replace("_", " ")}
+                        {l.lateMinutes > 0 ? ` (${l.lateMinutes}m)` : ""}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {filteredLogs.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-12 text-center text-gray-400">
+                      No biometric or manual punches recorded yet. Click <strong>Sync ZKTeco Punches</strong> above to test 15-minute grace &amp; overnight shift attribution.
+                    </td>
+                  </tr>
                 )}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-                {/* TAB 2: BIOMETRIC & HARDWARE DEVICES */}
-                {activeTab === "hardware" && (
-                    <div className="space-y-4">
-                        {devices.length === 0 ? (
-                            <div className="galaxy-card bg-[#111622]/70 border border-dashed border-gray-800 rounded-3xl p-12 text-center flex flex-col items-center justify-center space-y-4 shadow-xl">
-                                <div className="w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center shadow-inner">
-                                    <Cpu size={32} />
-                                </div>
-                                <div className="space-y-1">
-                                    <h3 className="text-lg font-bold text-white">No Biometric Terminals Configured</h3>
-                                    <p className="text-xs text-gray-400 max-w-sm">
-                                        Connect physical ZKTeco thumb machines, Hikvision AI face terminals, or local Wi-Fi IP auto-punch gateways for this location.
-                                    </p>
-                                </div>
-                                <button
-                                    onClick={() => setIsAddDeviceOpen(true)}
-                                    className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg shadow-cyan-600/20 flex items-center gap-2 cursor-pointer transition-all hover:scale-105"
-                                >
-                                    <Plus size={16} /> + Connect First Hardware Machine
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                                {devices.map(dev => (
-                                    <div key={dev.id} className="galaxy-card p-5 bg-[#111622] rounded-2xl border border-gray-800 hover:border-cyan-500/40 transition space-y-4 shadow-xl">
-                                        <div className="flex items-start justify-between">
-                                            <div className="p-3 bg-cyan-500/10 text-cyan-400 rounded-xl border border-cyan-500/20">
-                                                {dev.type === "face_ai" && <ScanFace size={22} />}
-                                                {dev.type === "fingerprint" && <Fingerprint size={22} />}
-                                                {dev.type === "ip_network" && <Wifi size={22} />}
-                                            </div>
-                                            <span className="px-2.5 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-full text-[10px] font-bold uppercase flex items-center gap-1">
-                                                <Radio size={10} className="animate-pulse" /> {dev.status}
-                                            </span>
-                                        </div>
+        {/* TAB 2: SHIFT RULES */}
+        {activeTab === "shifts" && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            {shifts.map((s) => (
+              <div key={s.id} className="bg-[#141A28] border border-gray-800 rounded-2xl p-5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] text-orange-300 font-bold">{s.id}</span>
+                  {s.isOvernight && (
+                    <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-bold">
+                      Overnight Start-Date Attribution
+                    </span>
+                  )}
+                </div>
+                <h4 className="text-sm font-bold text-white">{s.name}</h4>
+                <p className="text-gray-400">
+                  Hours: <strong className="text-white">{s.startTime} – {s.endTime}</strong> · Grace:{" "}
+                  <strong className="text-emerald-400">{s.graceMinutes} mins</strong> · Half-Day &lt; {s.halfDayThresholdHours}h
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
 
-                                        <div>
-                                            <h3 className="text-base font-bold text-white">{dev.name}</h3>
-                                            <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
-                                                <MapPin size={11} className="text-gray-500" /> {dev.location}
-                                            </p>
-                                        </div>
+        {/* TAB 3: CORRECTIONS (EMPLOYEE -> HR APPROVAL) */}
+        {activeTab === "corrections" && (
+          <div className="space-y-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await postAtt({ action: "request_correction", ...corrForm });
+                showToast("Attendance correction submitted for HR approval!");
+              }}
+              className="bg-[#141A28] border border-gray-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end text-xs"
+            >
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Emp Code</label>
+                <input
+                  value={corrForm.empCode}
+                  onChange={(e) => setCorrForm({ ...corrForm, empCode: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Employee</label>
+                <input
+                  value={corrForm.employeeName}
+                  onChange={(e) => setCorrForm({ ...corrForm, employeeName: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Shift Date</label>
+                <input
+                  type="date"
+                  value={corrForm.attributedShiftDate}
+                  onChange={(e) => setCorrForm({ ...corrForm, attributedShiftDate: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Reason</label>
+                <input
+                  value={corrForm.reason}
+                  onChange={(e) => setCorrForm({ ...corrForm, reason: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer">
+                Submit Correction
+              </button>
+            </form>
 
-                                        <div className="bg-gray-900/70 p-3 rounded-xl border border-gray-800 space-y-1.5 text-xs text-gray-300 font-mono">
-                                            <div className="flex justify-between">
-                                                <span className="text-gray-500 font-sans">TCP/IP Address:</span>
-                                                <span className="text-cyan-300 font-bold">{dev.ipAddress}:{dev.port}</span>
-                                            </div>
-                                            <div className="flex justify-between">
-                                                <span className="text-gray-500 font-sans">Today's Punches:</span>
-                                                <span className="text-emerald-400 font-bold">{dev.punchCountToday} punches</span>
-                                            </div>
-                                            <div className="flex justify-between">
-                                                <span className="text-gray-500 font-sans">Last Hardware Sync:</span>
-                                                <span className="text-gray-400">{dev.lastSync}</span>
-                                            </div>
-                                        </div>
+            <div className="space-y-2 text-xs">
+              {corrections.map((c) => (
+                <div key={c.id} className="bg-[#141A28] border border-gray-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <span className="font-bold text-white">{c.employeeName}</span> ({c.empCode}) · Shift {c.attributedShiftDate} · {c.reason}
+                    {c.postCloseAuditRequired && (
+                      <span className="ml-2 px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">
+                        Post-Close Audited Adjustment
+                      </span>
+                    )}
+                  </div>
+                  {c.status === "pending_hr" ? (
+                    <button
+                      onClick={async () => {
+                        await postAtt({ action: "approve_correction", id: c.id, decision: "approved" });
+                        showToast("HR approved attendance correction!");
+                      }}
+                      className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
+                    >
+                      HR Approve Correction
+                    </button>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold uppercase">
+                      {c.status}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
-                                        <div className="flex items-center justify-between pt-1 text-xs">
-                                            <span className="text-[10px] text-gray-500 font-mono">{dev.id}</span>
-                                            <button
-                                                onClick={() => handleDeleteDevice(dev.id, dev.name)}
-                                                className="p-1 text-gray-500 hover:text-red-400 transition"
-                                                title="Disconnect Device"
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
+        {/* TAB 4: 26th-25th CYCLE CLOSE & PAYROLL HANDOFF */}
+        {activeTab === "cycles" && (
+          <div className="space-y-4">
+            <div className="bg-[#141A28] border border-purple-500/30 rounded-2xl p-5 flex flex-wrap items-end gap-3 text-xs">
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Cycle Start (e.g. 26th)</label>
+                <input
+                  type="date"
+                  value={cycleStart}
+                  onChange={(e) => setCycleStart(e.target.value)}
+                  className="bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Cycle End (e.g. 25th)</label>
+                <input
+                  type="date"
+                  value={cycleEnd}
+                  onChange={(e) => setCycleEnd(e.target.value)}
+                  className="bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Scheduled Working Days</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={scheduledDays}
+                  onChange={(e) => setScheduledDays(Number(e.target.value))}
+                  className="w-28 bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <button
+                onClick={async () => {
+                  const d = await postAtt({
+                    action: "close_cycle",
+                    startDate: cycleStart,
+                    endDate: cycleEnd,
+                    scheduledWorkingDays: scheduledDays,
+                  });
+                  if (d.success) {
+                    showToast(`Locked ${d.cycle.cycleLabel} & generated deduplicated Payroll Handoff Packet!`);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Lock size={14} /> Close Cycle &amp; Push to Payroll
+              </button>
             </div>
 
-            {/* MODAL 1: ADD BIOMETRIC DEVICE */}
-            {isAddDeviceOpen && (
-                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <form onSubmit={handleCreateDevice} className="bg-[#111622] border border-gray-700 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
-                        <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                            <Cpu size={20} className="text-cyan-400" /> Connect Biometric / Face Hardware Terminal
-                        </h3>
-
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-300 mb-1">Device Label / Description *</label>
-                            <input
-                                type="text"
-                                required
-                                value={devName}
-                                onChange={e => setDevName(e.target.value)}
-                                placeholder="e.g. R&D Lab Fingerprint Terminal #2"
-                                className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Hardware Technology</label>
-                                <select
-                                    value={devType}
-                                    onChange={e => setDevType(e.target.value as any)}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
-                                >
-                                    <option value="fingerprint">Thumb / Fingerprint Scanner</option>
-                                    <option value="face_ai">AI Face Recognition Terminal</option>
-                                    <option value="ip_network">Office Wi-Fi / IP Subnet Auto-Punch</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Physical Location</label>
-                                <input
-                                    type="text"
-                                    value={devLoc}
-                                    onChange={e => setDevLoc(e.target.value)}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Device TCP/IP Address *</label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={devIp}
-                                    onChange={e => setDevIp(e.target.value)}
-                                    placeholder="192.168.1.200"
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Communication Port</label>
-                                <input
-                                    type="number"
-                                    value={devPort}
-                                    onChange={e => setDevPort(Number(e.target.value))}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-cyan-500"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="flex justify-end gap-2 pt-3 border-t border-gray-800">
-                            <button
-                                type="button"
-                                onClick={() => setIsAddDeviceOpen(false)}
-                                className="px-4 py-2 bg-gray-800 text-gray-300 rounded-xl text-xs font-bold"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/30"
-                            >
-                                Test & Save Machine
-                            </button>
-                        </div>
-                    </form>
+            {closedCycles.map((cyc) => (
+              <div key={cyc.id} className="bg-[#141A28] border border-gray-800 rounded-2xl p-4 space-y-3 text-xs">
+                <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+                  <span className="font-bold text-white flex items-center gap-1.5">
+                    <Lock size={13} className="text-emerald-400" /> Locked Cycle: {cyc.cycleLabel}
+                  </span>
+                  <span className="text-gray-400">Closed by {cyc.closedBy}</span>
                 </div>
-            )}
-
-            {/* MODAL 2: MANUAL LOG ENTRY */}
-            {isAddModalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <form onSubmit={handleManualLog} className="bg-[#111622] border border-gray-700 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
-                        <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                            <Clock size={20} className="text-orange-400" /> Manual Attendance Punch Override
-                        </h3>
-
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-300 mb-1">Employee Name</label>
-                            <input
-                                type="text"
-                                required
-                                value={manualEmpName}
-                                onChange={e => setManualEmpName(e.target.value)}
-                                className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-500"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Department</label>
-                                <input
-                                    type="text"
-                                    value={manualDept}
-                                    onChange={e => setManualDept(e.target.value)}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Verification Source</label>
-                                <select
-                                    value={manualSource}
-                                    onChange={e => setManualSource(e.target.value as any)}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-500"
-                                >
-                                    <option value="biometric_thumb">Thumb Impression Machine</option>
-                                    <option value="face_terminal">Face Recognition AI</option>
-                                    <option value="office_ip">Office IP Check-in</option>
-                                    <option value="manual">Manual Admin Override</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Punch In Time</label>
-                                <input
-                                    type="text"
-                                    value={manualCheckIn}
-                                    onChange={e => setManualCheckIn(e.target.value)}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-orange-500"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-300 mb-1">Punch Out Time</label>
-                                <input
-                                    type="text"
-                                    value={manualCheckOut}
-                                    onChange={e => setManualCheckOut(e.target.value)}
-                                    className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-orange-500"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="flex justify-end gap-2 pt-3 border-t border-gray-800">
-                            <button
-                                type="button"
-                                onClick={() => setIsAddModalOpen(false)}
-                                className="px-4 py-2 bg-gray-800 text-gray-300 rounded-xl text-xs font-bold"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-lg shadow-orange-600/30"
-                            >
-                                Record Attendance
-                            </button>
-                        </div>
-                    </form>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  {(cyc.employeeSummaries || []).map((es: any) => (
+                    <div key={es.empCode} className="bg-[#0B101E] border border-gray-800 rounded-xl p-3">
+                      <div className="font-bold text-white">{es.employeeName} ({es.empCode})</div>
+                      <div className="text-gray-400 mt-1">
+                        Payable: <strong className="text-emerald-400">{es.payableDays}/{es.scheduledWorkingDays}d</strong> · Late: {es.lateDays} · Extra: {es.extraHoursLogged}h
+                      </div>
+                    </div>
+                  ))}
                 </div>
-            )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* TAB 5: ZKTECO TERMINALS */}
+        {activeTab === "hardware" && (
+          <div className="space-y-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const next = [...devices, { id: `ZK-DEV-${devices.length + 1}`, ...devForm, status: "online" }];
+                await postAtt({ action: "save_devices", devices: next });
+                showToast(`Connected biometric terminal ${devForm.name}!`);
+              }}
+              className="bg-[#141A28] border border-gray-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end text-xs"
+            >
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Device Model / Label</label>
+                <input
+                  value={devForm.name}
+                  onChange={(e) => setDevForm({ ...devForm, name: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">IP Address</label>
+                <input
+                  value={devForm.ipAddress}
+                  onChange={(e) => setDevForm({ ...devForm, ipAddress: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-400 mb-1 font-bold">Gate / Floor</label>
+                <input
+                  value={devForm.location}
+                  onChange={(e) => setDevForm({ ...devForm, location: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer">
+                + Register ZKTeco Device
+              </button>
+            </form>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              {devices.map((d) => (
+                <div key={d.id} className="bg-[#141A28] border border-gray-800 rounded-2xl p-4 space-y-1">
+                  <span className="text-[10px] font-mono text-emerald-400 font-bold">● ONLINE · TCP {d.ipAddress}:{d.port}</span>
+                  <h4 className="font-bold text-white text-sm">{d.name}</h4>
+                  <p className="text-gray-400">{d.location}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* MANUAL / CSV PUNCH MODAL */}
+      {isPunchModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await postAtt({
+                action: "sync_punches",
+                punches: [
+                  {
+                    ...punchForm,
+                    punchInIso: new Date(punchForm.punchInIso).toISOString(),
+                    punchOutIso: punchForm.punchOutIso ? new Date(punchForm.punchOutIso).toISOString() : null,
+                    source: "csv_import",
+                  },
+                ],
+              });
+              setIsPunchModalOpen(false);
+              showToast("Imported attendance punch & evaluated shift rules!");
+            }}
+            className="bg-[#141A28] border border-gray-700 rounded-3xl max-w-md w-full p-6 space-y-4 text-xs text-white"
+          >
+            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+              <h3 className="text-base font-bold">Log / Import Device Punch Timestamp</h3>
+              <button type="button" onClick={() => setIsPunchModalOpen(false)}><X size={18} /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-gray-300 mb-1 font-bold">ZKTeco Device Emp ID</label>
+                <input
+                  value={punchForm.biometricId}
+                  onChange={(e) => setPunchForm({ ...punchForm, biometricId: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-300 mb-1 font-bold">Employee Name</label>
+                <input
+                  value={punchForm.employeeName}
+                  onChange={(e) => setPunchForm({ ...punchForm, employeeName: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-gray-300 mb-1 font-bold">Shift Template</label>
+              <select
+                value={punchForm.shiftName}
+                onChange={(e) => setPunchForm({ ...punchForm, shiftName: e.target.value })}
+                className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+              >
+                {shifts.map((s) => (
+                  <option key={s.id} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-gray-300 mb-1 font-bold">Punch In</label>
+                <input
+                  type="datetime-local"
+                  value={punchForm.punchInIso}
+                  onChange={(e) => setPunchForm({ ...punchForm, punchInIso: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-gray-300 mb-1 font-bold">Punch Out</label>
+                <input
+                  type="datetime-local"
+                  value={punchForm.punchOutIso}
+                  onChange={(e) => setPunchForm({ ...punchForm, punchOutIso: e.target.value })}
+                  className="w-full bg-[#0B101E] border border-gray-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-800">
+              <button type="button" onClick={() => setIsPunchModalOpen(false)} className="px-4 py-2 rounded-xl bg-gray-800">Cancel</button>
+              <button type="submit" className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 font-bold cursor-pointer">Save Punch</button>
+            </div>
+          </form>
         </div>
-    );
+      )}
+    </div>
+  );
 }

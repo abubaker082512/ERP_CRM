@@ -125,6 +125,11 @@ export default function ReportsPage() {
   const [workOrders, setWorkOrders] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [publicFormSubmissions, setPublicFormSubmissions] = useState<any[]>([]);
+  const [buyerDeliveries, setBuyerDeliveries] = useState<any[]>([]);
+  const [buyerInvoices, setBuyerInvoices] = useState<any[]>([]);
+  const [bpoPolicies, setBpoPolicies] = useState<any[]>([]);
+  const [bpoOperatingCosts, setBpoOperatingCosts] = useState<any[]>([]);
+  const [pnlAccountingBasis, setPnlAccountingBasis] = useState<"accrual" | "cash">("accrual");
 
   // Custom Report Builder State
   const [customSource, setCustomSource] = useState<
@@ -205,6 +210,34 @@ export default function ReportsPage() {
         if (Array.isArray(pfd?.leads)) {
           setPublicFormSubmissions(pfd.leads);
         }
+      }
+    } catch {}
+
+    try {
+      const [bpRes, ccRes, prRes, dlRes] = await Promise.all([
+        fetch(`/api/buyer-portal?company_id=${encodeURIComponent(companyId)}`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/call-center?company_id=${encodeURIComponent(companyId)}`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/payroll?company_id=${encodeURIComponent(companyId)}`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/integrations/dialer?company_id=${encodeURIComponent(companyId)}`, { cache: "no-store" }).catch(() => null),
+      ]);
+      if (bpRes && bpRes.ok) {
+        const bpd = await bpRes.json();
+        if (Array.isArray(bpd.deliveries)) setBuyerDeliveries(bpd.deliveries);
+        if (Array.isArray(bpd.invoices)) setBuyerInvoices(bpd.invoices);
+      }
+      if (ccRes && ccRes.ok) {
+        const ccd = await ccRes.json();
+        if (Array.isArray(ccd.policies)) setBpoPolicies(ccd.policies);
+        if (Array.isArray(ccd.leads) && ccd.leads.length > 0) setCallLeads(ccd.leads);
+        if (Array.isArray(ccd.campaigns) && ccd.campaigns.length > 0) setCampaigns(ccd.campaigns);
+      }
+      if (prRes && prRes.ok) {
+        const prd = await prRes.json();
+        if (Array.isArray(prd.runs) && prd.runs.length > 0) setPayrollRuns(prd.runs);
+      }
+      if (dlRes && dlRes.ok) {
+        const dld = await dlRes.json();
+        if (Array.isArray(dld.operatingCosts)) setBpoOperatingCosts(dld.operatingCosts);
       }
     } catch {}
   };
@@ -381,6 +414,55 @@ export default function ReportsPage() {
   const ahtFormatted = `${String(Math.floor(avgHandleTimeSec / 60)).padStart(2, "0")}:${String(
     avgHandleTimeSec % 60
   ).padStart(2, "0")}`;
+
+  // Contractual BPO & Multi-Center Profitability Matrix (Safe N/A on zero denominator)
+  const bpoConnectedCalls = Math.max(contactedLeads, buyerDeliveries.length);
+  const bpoBufferPassedCount = buyerDeliveries.filter((d) => d.bufferPassed !== false).length;
+  const bpoApprovedBillableCount = buyerDeliveries.filter((d) => d.billableApproved).length;
+  const bufferPassPctLabel =
+    bpoConnectedCalls > 0 ? `${((bpoBufferPassedCount / bpoConnectedCalls) * 100).toFixed(1)}%` : "N/A";
+  const billableRatePctLabel =
+    buyerDeliveries.length > 0
+      ? `${((bpoApprovedBillableCount / buyerDeliveries.length) * 100).toFixed(1)}%`
+      : "N/A";
+
+  const bpoVoipBotDataCost = bpoOperatingCosts.reduce(
+    (s, c) => s + Number(c.amount || 0) * Number(c.fxRateToBase || 1),
+    0
+  );
+  const bpoTotalOperatingCost = totalPayrollCost + bpoVoipBotDataCost;
+  const activeOrApprovedPolicies = bpoPolicies.filter(
+    (p) => p.stage === "Active" || p.stage === "Approved"
+  );
+  const qualifyingClosedSalesCount =
+    fCallLeads.filter((l) => l.disposition === "Closed Won").length + activeOrApprovedPolicies.length;
+
+  const cplLabel =
+    bpoApprovedBillableCount > 0
+      ? `${currencySymbol}${(bpoTotalOperatingCost / bpoApprovedBillableCount).toFixed(2)}`
+      : "N/A";
+  const cpsLabel =
+    qualifyingClosedSalesCount > 0
+      ? `${currencySymbol}${(bpoTotalOperatingCost / qualifyingClosedSalesCount).toFixed(2)}`
+      : "N/A";
+
+  const buyerAccrualRev = buyerInvoices
+    .filter((inv) => inv.status !== "draft")
+    .reduce((s, inv) => s + Number(inv.totalAmount || 0), 0);
+  const buyerCashRev = buyerInvoices
+    .filter((inv) => inv.status === "paid" || Number(inv.paidAmount || 0) > 0)
+    .reduce((s, inv) => s + Number(inv.paidAmount || inv.totalAmount || 0), 0);
+  const policyAnnualizedRev = activeOrApprovedPolicies.reduce(
+    (s, p) => s + Number(p.annualizedValue || 0),
+    0
+  );
+  const bpoRecognizedRevenue =
+    (pnlAccountingBasis === "cash" ? buyerCashRev : buyerAccrualRev) + policyAnnualizedRev;
+  const bpoNetProfit = bpoRecognizedRevenue - bpoTotalOperatingCost;
+  const bpoRoiPctLabel =
+    bpoTotalOperatingCost > 0
+      ? `${((bpoNetProfit / bpoTotalOperatingCost) * 100).toFixed(1)}%`
+      : "N/A";
 
   // Custom Report Dataset
   const customReportData = useMemo(() => {
@@ -1736,6 +1818,92 @@ export default function ReportsPage() {
                   <div className="text-gray-300">MRP / Projects</div>
                   <div className="text-xl font-black text-amber-300 mt-1">
                     {mrpOrders.length + workOrders.length} MRP · {projects.length} Prj
+                  </div>
+                </div>
+              </div>
+
+              {/* Multi-Center & Contractual BPO Profitability Matrix */}
+              <div className="p-4 rounded-2xl bg-black/30 border border-purple-500/30 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-white">
+                      Multi-Center BPO Contractual KPIs &amp; Campaign Profitability (CPL / CPS / ROI)
+                    </h3>
+                    <p className="text-[11px] text-gray-400">
+                      Reconciles Buyer Portal billable deliveries, In-House Policies, Payroll allocations, and VoIP/Bot/Data spend (zero-denominator safe).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 bg-black/50 p-1 rounded-xl border border-white/10 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setPnlAccountingBasis("accrual")}
+                      className={`px-2.5 py-1 rounded-lg cursor-pointer ${
+                        pnlAccountingBasis === "accrual"
+                          ? "bg-purple-600 text-white"
+                          : "text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      Accrual View
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPnlAccountingBasis("cash")}
+                      className={`px-2.5 py-1 rounded-lg cursor-pointer ${
+                        pnlAccountingBasis === "cash"
+                          ? "bg-emerald-600 text-white"
+                          : "text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      Cash Collected View
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] uppercase text-gray-400 font-bold">Buffer Pass %</div>
+                    <div className="text-lg font-black text-cyan-300 mt-0.5">{bufferPassPctLabel}</div>
+                    <div className="text-[10px] text-gray-500">{bpoBufferPassedCount} passed buffer</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] uppercase text-gray-400 font-bold">Billable Rate %</div>
+                    <div className="text-lg font-black text-emerald-400 mt-0.5">{billableRatePctLabel}</div>
+                    <div className="text-[10px] text-gray-500">{bpoApprovedBillableCount} / {buyerDeliveries.length} delivered</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] uppercase text-gray-400 font-bold">Cost Per Lead (CPL)</div>
+                    <div className="text-lg font-black text-amber-300 mt-0.5">{cplLabel}</div>
+                    <div className="text-[10px] text-gray-500">Payroll + VoIP/Data</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] uppercase text-gray-400 font-bold">Cost Per Sale (CPS)</div>
+                    <div className="text-lg font-black text-purple-300 mt-0.5">{cpsLabel}</div>
+                    <div className="text-[10px] text-gray-500">{qualifyingClosedSalesCount} qualifying sales</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] uppercase text-gray-400 font-bold">
+                      BPO Net Profit ({pnlAccountingBasis})
+                    </div>
+                    <div
+                      className={`text-lg font-black mt-0.5 ${
+                        bpoNetProfit >= 0 ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {currencySymbol}
+                      {bpoNetProfit.toLocaleString()}
+                    </div>
+                    <div className="text-[10px] text-gray-500">
+                      Rev {currencySymbol}
+                      {bpoRecognizedRevenue.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+                    <div className="text-[10px] uppercase text-gray-400 font-bold">Campaign ROI %</div>
+                    <div className="text-lg font-black text-cyan-300 mt-0.5">{bpoRoiPctLabel}</div>
+                    <div className="text-[10px] text-gray-500">
+                      Cost {currencySymbol}
+                      {bpoTotalOperatingCost.toLocaleString()}
+                    </div>
                   </div>
                 </div>
               </div>

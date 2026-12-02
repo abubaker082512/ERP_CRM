@@ -199,6 +199,35 @@ export default function CallCenterPage() {
   const [dncList, setDncList] = useState<any[]>([]);
   const [qaScorecards, setQaScorecards] = useState<any[]>([]);
   const [acdQueues, setAcdQueues] = useState<any[]>([]);
+  const [policies, setPolicies] = useState<any[]>([]);
+  const [dialerConnectors, setDialerConnectors] = useState<any[]>([]);
+  const [operatingCosts, setOperatingCosts] = useState<any[]>([]);
+  const [dialerEvents, setDialerEvents] = useState<any[]>([]);
+
+  // Policy, QA Appeal & Dialer Connector Form States
+  const [policyForm, setPolicyForm] = useState({
+    applicantName: "",
+    phone: "",
+    ssnLast4: "",
+    carrier: "Aetna / Mutual Preferred",
+    productType: "Final Expense Whole Life",
+    campaign: "Final Expense & Protection Q4",
+    monthlyPremium: "85",
+    annualizedValue: "1020",
+  });
+  const [connectorForm, setConnectorForm] = useState({
+    name: "Primary Floor Dialer",
+    provider: "ViciDial",
+    endpointUrl: "https://dialer.center.example/api",
+    campaignMapping: "Final Expense & Protection Q4",
+  });
+  const [opCostForm, setOpCostForm] = useState({
+    category: "VoIP / SIP Minutes",
+    vendor: "Ringba / Carrier SIP",
+    campaign: "Final Expense & Protection Q4",
+    amount: "320",
+    notes: "Inbound + outbound SIP trunk usage",
+  });
 
   // Restricted Access Controls
   const [restrictAccess, setRestrictAccess] = useState(false);
@@ -209,9 +238,11 @@ export default function CallCenterPage() {
   const [activeTab, setActiveTab] = useState<
     | "sheet"
     | "transfers"
+    | "policies"
     | "acd"
     | "dnc"
     | "qa"
+    | "dialer_sync"
     | "wallboard"
     | "campaigns"
     | "callbacks"
@@ -425,6 +456,20 @@ export default function CallCenterPage() {
         if (Array.isArray(data.qaScorecards)) setQaScorecards(data.qaScorecards);
         if (Array.isArray(data.queues)) setAcdQueues(data.queues);
         if (Array.isArray(data.agents)) setFloorAgents(data.agents);
+        if (Array.isArray(data.policies)) setPolicies(data.policies);
+      }
+    } catch {}
+
+    try {
+      const dRes = await fetch(
+        `/api/integrations/dialer?company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(currentUserEmail)}`,
+        { cache: "no-store" }
+      );
+      if (dRes.ok) {
+        const dd = await dRes.json();
+        if (Array.isArray(dd.connectors)) setDialerConnectors(dd.connectors);
+        if (Array.isArray(dd.operatingCosts)) setOperatingCosts(dd.operatingCosts);
+        if (Array.isArray(dd.processedEvents)) setDialerEvents(dd.processedEvents);
       }
     } catch {}
 
@@ -784,6 +829,207 @@ export default function CallCenterPage() {
     }
   };
 
+  // 48h Agent QA Appeal, Independent Reviewer Resolution & Separate HR Payroll Review
+  const handleAppealQa = async (qaId: string) => {
+    const res = await fetch("/api/call-center", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "appeal_qa",
+        company_id: companyId,
+        email: currentUserEmail,
+        qaId,
+        reason: "Agent 48h appeal: requesting independent calibration review of call audio.",
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setQaScorecards(d.qaScorecards || []);
+      showToast("48-Hour QA Appeal filed — routed to Independent QA Calibrator.");
+    } else {
+      showToast(d.error || "Appeal window expired.");
+    }
+  };
+
+  const handleResolveQaAppeal = async (qaId: string, decision: "uphold" | "reject") => {
+    const res = await fetch("/api/call-center", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "resolve_qa_appeal",
+        company_id: companyId,
+        email: currentUserEmail,
+        qaId,
+        decision,
+        revisedScore: 91,
+        independentReviewer: currentUserName,
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setQaScorecards(d.qaScorecards || []);
+      showToast(
+        decision === "uphold"
+          ? "Appeal Upheld! Original evaluation snapshot preserved alongside revised score."
+          : "Appeal Rejected by Independent Reviewer; original evaluation retained."
+      );
+    }
+  };
+
+  const handleProposeQaDeduction = async (qa: any) => {
+    const res = await fetch("/api/call-center", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "propose_qa_payroll_deduction",
+        company_id: companyId,
+        email: currentUserEmail,
+        qaId: qa.id,
+        agentName: qa.agentName,
+        reviewer: currentUserName,
+        amount: 25,
+        reason: `Compliance escalation on ${qa.id} — routed to HR & Admin (never auto-deducted by QA).`,
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      showToast("Routed to HR & Admin Approvals Queue (QA ≠ Buyer Scrub ≠ Auto-Payroll Deduction).");
+    }
+  };
+
+  // In-House Policy Lifecycle Handlers
+  const handleCreatePolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!policyForm.applicantName.trim()) return;
+    const res = await fetch("/api/call-center", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_policy",
+        company_id: companyId,
+        email: currentUserEmail,
+        customerName: policyForm.applicantName.trim(),
+        phone: policyForm.phone,
+        ssnOrId: policyForm.ssnLast4 || "4821",
+        carrierName: policyForm.carrier,
+        campaign: policyForm.campaign,
+        closerAgent: currentUserName,
+        monthlyPremium: Number(policyForm.monthlyPremium || 85),
+        annualizedValue: Number(policyForm.annualizedValue || 1020),
+        stage: "Application",
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setPolicies(d.policies || []);
+      setPolicyForm({ ...policyForm, applicantName: "", phone: "", ssnLast4: "" });
+      showToast(`Created Policy ${d.policy?.policyNumber} (SSN & Phone Masked)!`);
+    }
+  };
+
+  const handleAdvancePolicyStage = async (id: string, stage: string) => {
+    const res = await fetch("/api/call-center", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_policy_stage",
+        company_id: companyId,
+        email: currentUserEmail,
+        id,
+        stage,
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setPolicies(d.policies || []);
+      showToast(`Updated policy stage → ${stage}`);
+    }
+  };
+
+  // ViciDial / Ringba / AI Bot Webhook & Operating Cost Handlers
+  const handleSaveConnector = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/integrations/dialer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_connector",
+        company_id: companyId,
+        email: currentUserEmail,
+        provider: connectorForm.provider.toLowerCase().includes("ringba")
+          ? "ringba"
+          : connectorForm.provider.toLowerCase().includes("bot")
+          ? "ai_voice_bot"
+          : "vicidial",
+        label: connectorForm.name,
+        serverUrlOrAccountId: connectorForm.endpointUrl,
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setDialerConnectors(d.connectors || []);
+      showToast(`Saved ${d.connector?.label} webhook connector!`);
+    }
+  };
+
+  const handleSimulateDialerWebhook = async () => {
+    const activeConn = dialerConnectors[0];
+    const res = await fetch("/api/integrations/dialer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "ingest_event",
+        company_id: companyId,
+        email: currentUserEmail,
+        provider: activeConn?.provider || "vicidial",
+        webhookSecret: activeConn?.webhookSecret || "",
+        eventId: `EVT-${Date.now()}`,
+        eventTimestamp: new Date().toISOString(),
+        leadName: "Synced Dialer Prospect",
+        phone: `+1-555-${Math.floor(1000 + Math.random() * 8999)}`,
+        did: "+1-800-555-0199",
+        campaign: connectorForm.campaignMapping || "Final Expense & Protection Q4",
+        agentName: currentUserName,
+        connectedSeconds: 164,
+        disposition: "Qualified",
+        voipCostUsd: 0.42,
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      await loadBpoClusterData();
+      showToast("Ingested replay-protected ViciDial/Ringba call event into Lead Sheet!");
+    } else {
+      showToast(d.error || "Webhook rejected.");
+    }
+  };
+
+  const handleLogOpCost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/integrations/dialer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "log_operating_cost",
+        company_id: companyId,
+        email: currentUserEmail,
+        category: opCostForm.category.toLowerCase().includes("bot")
+          ? "ai_bot_usage"
+          : opCostForm.category.toLowerCase().includes("data")
+          ? "lead_data"
+          : "voip_minutes",
+        provider: opCostForm.vendor,
+        campaign: opCostForm.campaign,
+        amount: Number(opCostForm.amount || 0),
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setOperatingCosts(d.operatingCosts || []);
+      showToast("Logged VoIP/Bot/Data cost for CPL, CPS & ROI reconciliation!");
+    }
+  };
+
   // Simulate Inbound ACD Screen-Pop
   const handleSimulateInboundCall = (queue: any) => {
     const caller: CallCenterLead = {
@@ -1095,6 +1341,12 @@ export default function CallCenterPage() {
             <BookOpen size={14} /> Script &amp; Rebuttals
           </button>
           <Link
+            href="/buyer-portal"
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg"
+          >
+            <ShieldCheck size={14} /> Buyer Portal &amp; IO/SLAs
+          </Link>
+          <Link
             href="/forms"
             className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg"
           >
@@ -1236,9 +1488,11 @@ export default function CallCenterPage() {
           {[
             { id: "sheet", label: "Lead Sheet", icon: FileSpreadsheet },
             { id: "transfers", label: `Warm Transfers (${waitingTransfers.length})`, icon: ArrowRightLeft },
+            { id: "policies", label: `Policies & Underwriting (${policies.length})`, icon: DollarSign },
             { id: "acd", label: "Inbound ACD & IVR", icon: PhoneIncoming },
             { id: "dnc", label: `DNC Shield (${dncList.length})`, icon: ShieldAlert },
             { id: "qa", label: `QA Scorecards (${qaScorecards.length})`, icon: Award },
+            { id: "dialer_sync", label: `ViciDial / Ringba Sync (${dialerConnectors.length})`, icon: Radio },
             { id: "wallboard", label: "Floor Wallboard", icon: Activity },
             { id: "campaigns", label: `Campaigns (${campaigns.length})`, icon: Megaphone },
             { id: "callbacks", label: `Callbacks (${callbacksDue.length})`, icon: Clock },
@@ -1771,7 +2025,12 @@ export default function CallCenterPage() {
           </form>
 
           <div className="lg:col-span-7 beraxis-glass-dock p-5 space-y-3">
-            <h3 className="text-sm font-black text-white">Completed QA Evaluations ({qaScorecards.length})</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-white">Completed QA Evaluations ({qaScorecards.length})</h3>
+              <span className="px-2.5 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-[10px] font-bold text-purple-300">
+                Strict Boundary: QA Score ≠ Buyer Scrub ≠ Auto-Payroll Deduction
+              </span>
+            </div>
             {qaScorecards.length === 0 ? (
               <p className="text-xs text-gray-400 py-8 text-center">No QA scorecards submitted yet.</p>
             ) : (
@@ -1779,34 +2038,360 @@ export default function CallCenterPage() {
                 {qaScorecards.map((q) => (
                   <div
                     key={q.id}
-                    className="p-3.5 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between gap-3 text-xs"
+                    className="p-3.5 rounded-xl bg-black/30 border border-white/10 space-y-2.5 text-xs"
                   >
-                    <div>
-                      <div className="font-bold text-white">
-                        {q.agentName} — Call with {q.leadName}
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="font-bold text-white">
+                          {q.agentName} — Call with {q.leadName}
+                        </div>
+                        <div className="text-[11px] text-gray-400">
+                          {q.id} • {q.scorecardVersion || "SC-v1.0"} • Reviewed by {q.reviewer}{" "}
+                          {q.notes ? `• "${q.notes}"` : ""}
+                        </div>
+                        {q.originalEvaluationSnapshot && (
+                          <div className="text-[10px] text-amber-300 mt-1">
+                            Original Evaluation Preserved: {q.originalEvaluationSnapshot.totalScore}% (
+                            {q.originalEvaluationSnapshot.outcome}) → Calibrated by {q.independentReviewer}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-[11px] text-gray-400">
-                        {q.id} • Reviewed by {q.reviewer} {q.notes ? `• "${q.notes}"` : ""}
+                      <div className="text-right">
+                        <div className="text-lg font-black text-cyan-300">{q.totalScore}%</div>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            q.outcome === "Passed"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : q.outcome === "Compliance Auto-Fail"
+                              ? "bg-rose-500/20 text-rose-300"
+                              : "bg-amber-500/20 text-amber-300"
+                          }`}
+                        >
+                          {q.outcome}
+                        </span>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-lg font-black text-cyan-300">{q.totalScore}%</div>
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                          q.outcome === "Passed"
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : q.outcome === "Compliance Auto-Fail"
-                            ? "bg-rose-500/20 text-rose-300"
-                            : "bg-amber-500/20 text-amber-300"
-                        }`}
-                      >
-                        {q.outcome}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                      <span className="text-[10px] text-gray-400">
+                        Appeal Status:{" "}
+                        <strong className="text-cyan-300 uppercase">
+                          {(q.appealStatus || "none").replace(/_/g, " ")}
+                        </strong>
                       </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(!q.appealStatus || q.appealStatus === "none") && (
+                          <button
+                            type="button"
+                            onClick={() => handleAppealQa(q.id)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+                          >
+                            48h Agent Appeal
+                          </button>
+                        )}
+                        {q.appealStatus === "appealed_pending" && isManagerOrOwner && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleResolveQaAppeal(q.id, "uphold")}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              Uphold Appeal (Revise &amp; Keep Snapshot)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleResolveQaAppeal(q.id, "reject")}
+                              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              Reject Appeal
+                            </button>
+                          </>
+                        )}
+                        {isManagerOrOwner && (
+                          <button
+                            type="button"
+                            onClick={() => handleProposeQaDeduction(q)}
+                            className="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/35 border border-purple-500/40 text-purple-200 text-[10px] font-bold cursor-pointer"
+                          >
+                            Route HR / Admin Review
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5B: IN-HOUSE POLICIES & UNDERWRITING LIFECYCLE */}
+      {activeTab === "policies" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <form onSubmit={handleCreatePolicy} className="lg:col-span-4 beraxis-glass-dock p-5 space-y-3 text-xs h-fit">
+            <h3 className="text-sm font-black text-white flex items-center gap-2">
+              <DollarSign size={16} className="text-emerald-400" /> Submit In-House Policy Application
+            </h3>
+            <p className="text-[11px] text-gray-400">
+              Tracks Application → Underwriting → Approved → Active → Declined → Cancelled → Chargeback with automatic SSN &amp; Phone masking.
+            </p>
+            <input
+              required
+              value={policyForm.applicantName}
+              onChange={(e) => setPolicyForm({ ...policyForm, applicantName: e.target.value })}
+              placeholder="Policyholder Full Name *"
+              className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={policyForm.phone}
+                onChange={(e) => setPolicyForm({ ...policyForm, phone: e.target.value })}
+                placeholder="Phone (+1-555-...)"
+                className="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+              <input
+                maxLength={4}
+                value={policyForm.ssnLast4}
+                onChange={(e) => setPolicyForm({ ...policyForm, ssnLast4: e.target.value })}
+                placeholder="SSN/ID Last 4"
+                className="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+            </div>
+            <input
+              value={policyForm.carrier}
+              onChange={(e) => setPolicyForm({ ...policyForm, carrier: e.target.value })}
+              placeholder="Carrier / Plan Name"
+              className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                value={policyForm.monthlyPremium}
+                onChange={(e) =>
+                  setPolicyForm({
+                    ...policyForm,
+                    monthlyPremium: e.target.value,
+                    annualizedValue: String((Number(e.target.value) || 0) * 12),
+                  })
+                }
+                placeholder="Monthly Premium"
+                className="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+              <input
+                type="number"
+                value={policyForm.annualizedValue}
+                onChange={(e) => setPolicyForm({ ...policyForm, annualizedValue: e.target.value })}
+                placeholder="Annualized AP ($)"
+                className="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+            >
+              Create Policy Record
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 beraxis-glass-dock p-5 space-y-3">
+            <h3 className="text-sm font-black text-white">
+              Policy Underwriting &amp; Chargeback Ledger ({policies.length})
+            </h3>
+            {policies.length === 0 ? (
+              <p className="text-xs text-gray-400 py-8 text-center">
+                No in-house policies submitted yet. Create one on the left to track underwriting through active status or chargeback.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {policies.map((pol) => (
+                  <div key={pol.id} className="p-4 rounded-xl bg-black/30 border border-white/10 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-white text-sm">
+                          {pol.customerName} <span className="text-cyan-300 font-mono text-xs">({pol.policyNumber})</span>
+                        </div>
+                        <div className="text-[11px] text-gray-400">
+                          {pol.carrierName} • Masked Phone: <span className="font-mono">{pol.maskedPhone}</span> • ID:{" "}
+                          <span className="font-mono">{pol.maskedSsnOrId}</span> • Closer: {pol.closerAgent}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-black text-emerald-400">
+                          ${Number(pol.monthlyPremium || 0).toLocaleString()}/mo (AP $
+                          {Number(pol.annualizedValue || 0).toLocaleString()})
+                        </div>
+                        <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/20 text-cyan-300">
+                          Stage: {pol.stage}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-white/10">
+                      {["Application", "Underwriting", "Approved", "Active", "Declined", "Cancelled", "Chargeback"].map(
+                        (st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => handleAdvancePolicyStage(pol.id, st)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                              pol.stage === st
+                                ? "bg-purple-600 border-purple-400 text-white"
+                                : "bg-white/5 border-white/10 text-gray-300 hover:text-white"
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5C: VICIDIAL / RINGBA / AI BOT WEBHOOK & OPERATING COST SYNC */}
+      {activeTab === "dialer_sync" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
+          <div className="lg:col-span-5 space-y-4">
+            <form onSubmit={handleSaveConnector} className="beraxis-glass-dock p-5 space-y-3">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Radio size={16} className="text-cyan-400" /> ViciDial / Ringba / Bot Connector
+              </h3>
+              <p className="text-[11px] text-gray-400">
+                Per-center authenticated, replay-protected, idempotent webhook ingestion (`POST /api/integrations/dialer`).
+              </p>
+              <select
+                value={connectorForm.provider}
+                onChange={(e) => setConnectorForm({ ...connectorForm, provider: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-[#0B1022] border border-white/15 text-white"
+              >
+                <option value="ViciDial">ViciDial Predictive Dialer</option>
+                <option value="Ringba">Ringba Pay-Per-Call Tracking</option>
+                <option value="AI Voice Bot">AI Voice Bot / Pre-Qualifier</option>
+              </select>
+              <input
+                value={connectorForm.name}
+                onChange={(e) => setConnectorForm({ ...connectorForm, name: e.target.value })}
+                placeholder="Connector Label (e.g. Floor 2 ViciDial)"
+                className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+              <input
+                value={connectorForm.endpointUrl}
+                onChange={(e) => setConnectorForm({ ...connectorForm, endpointUrl: e.target.value })}
+                placeholder="Server URL or Ringba Account ID"
+                className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="submit"
+                  className="py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer"
+                >
+                  Save Connector
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSimulateDialerWebhook}
+                  className="py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold cursor-pointer"
+                >
+                  Test Webhook Sync
+                </button>
+              </div>
+            </form>
+
+            <form onSubmit={handleLogOpCost} className="beraxis-glass-dock p-5 space-y-3">
+              <h3 className="text-sm font-black text-white">Log VoIP / AI Bot / Data Spend (CPL/CPS/ROI)</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={opCostForm.category}
+                  onChange={(e) => setOpCostForm({ ...opCostForm, category: e.target.value })}
+                  className="px-3 py-2 rounded-xl bg-[#0B1022] border border-white/15 text-white"
+                >
+                  <option value="VoIP / SIP Minutes">VoIP / SIP Minutes</option>
+                  <option value="AI Bot Usage">AI Bot Usage</option>
+                  <option value="Lead Data Batch">Lead Data Batch</option>
+                </select>
+                <input
+                  type="number"
+                  value={opCostForm.amount}
+                  onChange={(e) => setOpCostForm({ ...opCostForm, amount: e.target.value })}
+                  placeholder="Amount"
+                  className="px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+                />
+              </div>
+              <input
+                value={opCostForm.campaign}
+                onChange={(e) => setOpCostForm({ ...opCostForm, campaign: e.target.value })}
+                placeholder="Allocated Campaign"
+                className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-white"
+              />
+              <button
+                type="submit"
+                className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold cursor-pointer"
+              >
+                Record Operating Cost
+              </button>
+            </form>
+          </div>
+
+          <div className="lg:col-span-7 beraxis-glass-dock p-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-black text-white mb-2">
+                Active Connectors ({dialerConnectors.length}) &amp; Operating Spend ({operatingCosts.length})
+              </h3>
+              <div className="space-y-2">
+                {dialerConnectors.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-3 rounded-xl bg-black/30 border border-cyan-500/25 flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="font-bold text-white">
+                        {c.label} <span className="uppercase text-cyan-300 text-[10px]">({c.provider})</span>
+                      </div>
+                      <div className="text-[11px] text-gray-400 font-mono">
+                        {c.serverUrlOrAccountId} • Secret: {String(c.webhookSecret || "").slice(0, 10)}…
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                      {c.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-black text-white mb-2">
+                Recent Idempotent Webhook Call Events ({dialerEvents.length})
+              </h3>
+              {dialerEvents.length === 0 ? (
+                <p className="text-gray-400 py-4">
+                  No external dialer events ingested yet. Click &ldquo;Test Webhook Sync&rdquo; to verify deduplicated call ingestion.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {dialerEvents.slice(0, 10).map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="p-2.5 rounded-xl bg-black/30 border border-white/10 flex items-center justify-between"
+                    >
+                      <div>
+                        <div className="font-bold text-white">
+                          {ev.leadName} ({ev.phone}) — {ev.disposition}
+                        </div>
+                        <div className="text-[10px] text-gray-400">
+                          {ev.dedupKey} • Connected {ev.connectedSeconds}s • Agent: {ev.agentName}
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-emerald-300 font-mono">VoIP ${ev.voipCostUsd}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

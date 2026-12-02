@@ -6,11 +6,13 @@ import {
   TeamMember,
   TeamInvitation,
   FreelancerContractor,
+  OfficeSite,
 } from "@/lib/teamTypes";
 import {
   getDefaultDataScopeForRole,
   wouldCreateCycle,
 } from "@/lib/hierarchyUtils";
+import { resolveViewerAccess, maskSensitiveFields } from "@/lib/rbacGuard";
 import { BERAXIS_SENDER_EMAIL, isGmailConfigured, sendBeraxisEmail } from "@/lib/gmailMailer";
 import {
   resolveSafeClusterId,
@@ -185,8 +187,18 @@ export async function GET(req: Request) {
   const all = await loadCompanyMembers(clusterId, ownerName, ownerEmail);
   const invitations = await readClusterCollection<TeamInvitation[]>(clusterId, "team_invitations", []);
   const contractors = await readClusterCollection<FreelancerContractor[]>(clusterId, "team_contractors", []);
+  const offices = await readClusterCollection<OfficeSite[]>(clusterId, "team_offices", []);
 
-  const filtered = all.filter((m) => {
+  const viewerEmail = searchParams.get("viewer_email") || ownerEmail;
+  const viewerRoleHint = searchParams.get("viewer_role") || undefined;
+  const { ctx } = await resolveViewerAccess(clusterId, viewerEmail, viewerRoleHint);
+  if (ctx.isDeactivated) {
+    return NextResponse.json({ success: false, error: "DEACTIVATED_ACCOUNT: Access revoked." }, { status: 403 });
+  }
+
+  const maskedAll = all.map((m) => maskSensitiveFields(m, ctx, { recordOwnerEmail: m.email }));
+
+  const filtered = maskedAll.filter((m) => {
     if (department && department !== "all" && m.department.toLowerCase() !== department) {
       return false;
     }
@@ -195,7 +207,9 @@ export async function GET(req: Request) {
         m.name.toLowerCase().includes(search) ||
         m.email.toLowerCase().includes(search) ||
         m.role.toLowerCase().includes(search) ||
-        m.department.toLowerCase().includes(search)
+        m.department.toLowerCase().includes(search) ||
+        (m.officeName || "").toLowerCase().includes(search) ||
+        (m.teamName || "").toLowerCase().includes(search)
       );
     }
     return true;
@@ -203,14 +217,16 @@ export async function GET(req: Request) {
 
   const start = (page - 1) * limit;
   const paginated = filtered.slice(start, start + limit);
-  const activeMembers = all.filter((m) => m.status !== "deactivated");
+  const activeMembers = maskedAll.filter((m) => m.status !== "deactivated");
 
   return NextResponse.json({
     success: true,
     companyId: clusterId,
     clusterId,
     members: paginated,
-    allMembers: all,
+    allMembers: maskedAll,
+    offices,
+    viewerScope: ctx.scope,
     totalCount: filtered.length,
     activeCount: activeMembers.length,
     page,
@@ -246,6 +262,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: access.reason || "Access denied" }, { status: 403 });
     }
 
+    if (body.action === "save_offices") {
+      const existingOffices = await readClusterCollection<OfficeSite[]>(clusterId, "team_offices", []);
+      if (Array.isArray(body.offices)) {
+        await writeClusterCollection(clusterId, "team_offices", body.offices, { ownerEmail });
+        return NextResponse.json({ success: true, offices: body.offices });
+      }
+      if (body.office && body.office.name) {
+        const created: OfficeSite = {
+          id: body.office.id || `OFF-${String(existingOffices.length + 1).padStart(2, "0")}`,
+          name: String(body.office.name).trim(),
+          code: String(body.office.code || `SITE${existingOffices.length + 1}`).toUpperCase(),
+          cityOrFloor: String(body.office.cityOrFloor || "Main Floor").trim(),
+          timezone: String(body.office.timezone || "Asia/Karachi"),
+          companyId: clusterId,
+          managerEmail: body.office.managerEmail || undefined,
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+        const nextOffices = [...existingOffices, created];
+        await writeClusterCollection(clusterId, "team_offices", nextOffices, { ownerEmail });
+        return NextResponse.json({ success: true, office: created, offices: nextOffices });
+      }
+    }
+
     const currentList = await loadCompanyMembers(clusterId, undefined, ownerEmail);
 
     // Bulk import mode (50+ users at once)
@@ -267,23 +306,41 @@ export async function POST(req: Request) {
             ? row.allowedModules
             : DEFAULT_ROLE_PERMISSIONS[role] || ["pos", "sales"];
 
+        const todayStr = new Date().toISOString().split("T")[0];
+        const defaultProbation = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
+        const memberNum = nextNum++;
         const member: TeamMember = existing
           ? {
               ...existing,
               name: row.name || existing.name,
               role,
               department: row.department || existing.department,
+              officeId: row.officeId || existing.officeId,
+              officeName: row.officeName || existing.officeName,
+              teamName: row.teamName || existing.teamName,
+              biometricId: row.biometricId || existing.biometricId,
+              shiftName: row.shiftName || existing.shiftName,
+              assignedCampaignIds: Array.isArray(row.assignedCampaignIds) ? row.assignedCampaignIds : existing.assignedCampaignIds,
               dataScope: row.dataScope || getDefaultDataScopeForRole(role),
               allowedModules: perms,
               managerEmail: row.managerEmail?.toLowerCase()?.trim(),
               status: "active",
             }
           : {
-              id: row.id || `USR-${String(nextNum++).padStart(3, "0")}`,
+              id: row.id || `USR-${String(memberNum).padStart(3, "0")}`,
+              empCode: row.empCode || `EMP-${String(memberNum).padStart(4, "0")}`,
               name: row.name || email.split("@")[0].replace(/[._]/g, " "),
               email,
               role,
               department: row.department || "Operations",
+              officeId: row.officeId,
+              officeName: row.officeName || "HQ Main Floor",
+              teamName: row.teamName || "Core Team",
+              biometricId: row.biometricId || `ZK-${1000 + memberNum}`,
+              shiftName: row.shiftName || "Standard Shift",
+              assignedCampaignIds: Array.isArray(row.assignedCampaignIds) ? row.assignedCampaignIds : [],
+              probationEndsAt: row.probationEndsAt || defaultProbation,
+              probationStatus: row.probationStatus || "probation",
               companyIds: [clusterId],
               reportsToId: row.reportsToId || null,
               managerEmail: row.managerEmail?.toLowerCase()?.trim(),
@@ -294,7 +351,18 @@ export async function POST(req: Request) {
               twoFactorEnabled: false,
               avatarBg: "bg-indigo-600",
               lastActive: "Just now",
-              joinedAt: new Date().toISOString().split("T")[0],
+              joinedAt: todayStr,
+              effectiveHistory: [
+                {
+                  effectiveFrom: todayStr,
+                  role,
+                  officeName: row.officeName || "HQ Main Floor",
+                  department: row.department || "Operations",
+                  teamName: row.teamName || "Core Team",
+                  changedBy: ownerEmail || "Admin",
+                  remarks: "Initial bulk onboarding",
+                },
+              ],
             };
 
         byEmail.set(email, member);
@@ -354,12 +422,23 @@ export async function POST(req: Request) {
         ? allowedModules
         : DEFAULT_ROLE_PERMISSIONS[assignedRole] || ["pos"];
 
+    const todayIso = new Date().toISOString().split("T")[0];
+    const nextIdx = currentList.length + 1;
     const newMember: TeamMember = {
-      id: `USR-${(currentList.length + 1).toString().padStart(3, "0")}`,
+      id: `USR-${nextIdx.toString().padStart(3, "0")}`,
+      empCode: body.empCode || `EMP-${nextIdx.toString().padStart(4, "0")}`,
       name: name || email.split("@")[0].replace(/[._]/g, " "),
       email: email.trim().toLowerCase(),
       role: assignedRole,
       department: department || "Operations & Field",
+      officeId: body.officeId,
+      officeName: body.officeName || "HQ Main Office",
+      teamName: body.teamName || "General Team",
+      biometricId: body.biometricId || `ZK-${1000 + nextIdx}`,
+      shiftName: body.shiftName || "Standard Shift",
+      assignedCampaignIds: Array.isArray(body.assignedCampaignIds) ? body.assignedCampaignIds : [],
+      probationEndsAt: body.probationEndsAt || new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0],
+      probationStatus: body.probationStatus || "probation",
       companyIds: companyIds && companyIds.length > 0 ? companyIds : [clusterId],
       reportsToId: reportsToId || null,
       dataScope: dataScope || getDefaultDataScopeForRole(assignedRole),
@@ -369,7 +448,18 @@ export async function POST(req: Request) {
       twoFactorEnabled: false,
       avatarBg: "bg-indigo-600",
       lastActive: "Just now",
-      joinedAt: new Date().toISOString().split("T")[0],
+      joinedAt: todayIso,
+      effectiveHistory: [
+        {
+          effectiveFrom: todayIso,
+          role: assignedRole,
+          officeName: body.officeName || "HQ Main Office",
+          department: department || "Operations & Field",
+          teamName: body.teamName || "General Team",
+          changedBy: ownerEmail || "Admin",
+          remarks: "Initial onboarding",
+        },
+      ],
     };
 
     const nextList =
@@ -471,15 +561,47 @@ export async function PATCH(req: Request) {
     }
 
     const current = currentList[index];
+    const nextRole = role !== undefined ? role : current.role;
+    const nextDept = department !== undefined ? department : current.department;
+    const nextOffice = body.officeName !== undefined ? body.officeName : current.officeName;
+    const nextTeam = body.teamName !== undefined ? body.teamName : current.teamName;
+    const assignmentChanged =
+      nextRole !== current.role ||
+      nextDept !== current.department ||
+      nextOffice !== current.officeName ||
+      nextTeam !== current.teamName;
+
+    const historyList = Array.isArray(current.effectiveHistory) ? [...current.effectiveHistory] : [];
+    if (assignmentChanged) {
+      historyList.unshift({
+        effectiveFrom: body.effectiveFrom || new Date().toISOString().split("T")[0],
+        role: nextRole,
+        officeName: nextOffice,
+        department: nextDept,
+        teamName: nextTeam,
+        changedBy: ownerEmail || "Admin",
+        remarks: body.remarks || "Effective assignment update",
+      });
+    }
+
     const updated: TeamMember = {
       ...current,
-      role: role !== undefined ? role : current.role,
-      department: department !== undefined ? department : current.department,
+      role: nextRole,
+      department: nextDept,
+      officeId: body.officeId !== undefined ? body.officeId : current.officeId,
+      officeName: nextOffice,
+      teamName: nextTeam,
+      biometricId: body.biometricId !== undefined ? body.biometricId : current.biometricId,
+      shiftName: body.shiftName !== undefined ? body.shiftName : current.shiftName,
+      assignedCampaignIds: Array.isArray(body.assignedCampaignIds) ? body.assignedCampaignIds : current.assignedCampaignIds,
+      probationStatus: body.probationStatus !== undefined ? body.probationStatus : current.probationStatus,
       companyIds: companyIds !== undefined ? companyIds : current.companyIds,
       reportsToId: reportsToId !== undefined ? reportsToId : current.reportsToId,
       dataScope: dataScope !== undefined ? dataScope : current.dataScope,
       allowedModules: allowedModules !== undefined ? allowedModules : current.allowedModules,
       status: status !== undefined ? status : current.status,
+      deactivatedAt: status === "deactivated" ? new Date().toISOString() : current.deactivatedAt,
+      effectiveHistory: historyList,
     };
 
     const nextList = [...currentList];

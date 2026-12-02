@@ -37,11 +37,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: access.reason || "Access denied" }, { status: 403 });
   }
 
-  const [invoices, bills, entries, journalsRaw] = await Promise.all([
+  const [invoices, bills, entries, journalsRaw, lockedPeriods] = await Promise.all([
     readClusterCollection<any[]>(clusterId, "accounting_invoices", []),
     readClusterCollection<any[]>(clusterId, "accounting_bills", []),
     readClusterCollection<any[]>(clusterId, "accounting_entries", []),
     readClusterCollection<any[] | null>(clusterId, "accounting_journals", null),
+    readClusterCollection<string[]>(clusterId, "accounting_locked_periods", []),
   ]);
 
   const journals = Array.isArray(journalsRaw) && journalsRaw.length > 0 ? journalsRaw : DEFAULT_JOURNALS;
@@ -63,6 +64,7 @@ export async function GET(req: NextRequest) {
       bills,
       entries,
       journals,
+      lockedPeriods,
       summary: {
         totalRevenue: Number(totalRevenue.toFixed(2)),
         totalExpenses: Number(totalExpenses.toFixed(2)),
@@ -90,6 +92,56 @@ export async function POST(req: NextRequest) {
     const action = body.action || "add_entry";
     const now = new Date().toISOString();
     const seq = Date.now().toString().slice(-5);
+    const lockedPeriods = await readClusterCollection<string[]>(clusterId, "accounting_locked_periods", []);
+
+    if (action === "lock_period" || action === "unlock_period") {
+      const periodKey = String(body.period || now.slice(0, 7)).trim(); // YYYY-MM
+      const nextPeriods =
+        action === "lock_period"
+          ? Array.from(new Set([...lockedPeriods, periodKey]))
+          : lockedPeriods.filter((p) => p !== periodKey);
+      await writeClusterCollection(clusterId, "accounting_locked_periods", nextPeriods, { ownerEmail: email });
+      return NextResponse.json({ success: true, clusterId, lockedPeriods: nextPeriods });
+    }
+
+    const postingDate = String(body.date || now.slice(0, 10));
+    const postingPeriod = postingDate.slice(0, 7);
+    if (lockedPeriods.includes(postingPeriod) && action !== "reverse_entry") {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "PERIOD_LOCKED",
+          error: `Accounting period ${postingPeriod} is locked by Admin. Use a reversal entry in an open period.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (action === "reverse_entry") {
+      const entries = await readClusterCollection<any[]>(clusterId, "accounting_entries", []);
+      const orig = entries.find((e) => e.id === body.entryId);
+      if (!orig) {
+        return NextResponse.json({ success: false, error: "Original journal entry not found" }, { status: 404 });
+      }
+      const reversal = {
+        id: `REV/${new Date().getFullYear()}/${seq}`,
+        date: now.slice(0, 10),
+        journal: orig.journal,
+        partner: orig.partner,
+        reference: `REVERSAL OF ${orig.id}: ${body.reason || "Authorized ledger reversal"}`,
+        type: orig.type === "inflow" ? "outflow" : "inflow",
+        amount: Number(orig.amount || 0),
+        reversesEntryId: orig.id,
+        status: "posted",
+        created_at: now,
+      };
+      const updatedEntries = [
+        reversal,
+        ...entries.map((e) => (e.id === orig.id ? { ...e, reversedById: reversal.id } : e)),
+      ];
+      await writeClusterCollection(clusterId, "accounting_entries", updatedEntries, { ownerEmail: email });
+      return NextResponse.json({ success: true, clusterId, reversal, entries: updatedEntries });
+    }
 
     if (action === "create_invoice") {
       const invoices = await readClusterCollection<any[]>(clusterId, "accounting_invoices", []);

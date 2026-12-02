@@ -1,6 +1,41 @@
-export type BuiltInRole = "Owner" | "Admin" | "Manager" | "Specialist" | "Accountant" | "Viewer" | "Contractor";
+export type BuiltInRole =
+  | "Owner"
+  | "Admin"
+  | "HR"
+  | "Finance"
+  | "QA"
+  | "Manager"
+  | "Team Lead"
+  | "Closer"
+  | "Specialist"
+  | "Agent"
+  | "Accountant"
+  | "Viewer"
+  | "Contractor"
+  | "Buyer";
 export type Role = BuiltInRole | (string & {});
-export type DataScope = "own" | "team" | "company";
+export type DataScope = "own" | "team" | "department" | "office" | "company" | "multi_company";
+
+export interface OfficeSite {
+  id: string;
+  name: string;
+  code: string;
+  cityOrFloor: string;
+  timezone: string;
+  companyId: string;
+  managerEmail?: string;
+  createdAt: string;
+}
+
+export interface EffectiveAssignmentEntry {
+  effectiveFrom: string;
+  role: string;
+  officeName?: string;
+  department: string;
+  teamName?: string;
+  changedBy: string;
+  remarks?: string;
+}
 
 export interface CustomRoleDefinition {
   id: string;
@@ -42,6 +77,17 @@ export interface TeamMember {
   joinedAt: string;
   title?: string;
   phone?: string;
+  empCode?: string;
+  officeId?: string;
+  officeName?: string;
+  teamName?: string;
+  biometricId?: string;
+  shiftName?: string;
+  assignedCampaignIds?: string[];
+  probationEndsAt?: string;
+  probationStatus?: "probation" | "confirmed" | "extended";
+  deactivatedAt?: string;
+  effectiveHistory?: EffectiveAssignmentEntry[];
 }
 
 export interface FreelancerContractor {
