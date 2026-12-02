@@ -64,6 +64,7 @@ const ALL_SYSTEM_MODULES = [
   { name: "Enterprise Reports & BI Suite", href: "/reports", category: "Analytics & BI", icon: Layers, color: "bg-purple-700" },
   { name: "AI Business Copilot", href: "/ai", category: "Analytics & BI", icon: Sparkles, color: "bg-fuchsia-600" },
   { name: "Call Center, Dialer & Campaigns", href: "/call-center", category: "Sales & CRM", icon: Briefcase, color: "bg-sky-600" },
+  { name: "External Buyer Portal & IO/SLAs", href: "/buyer-portal", category: "Sales & CRM", icon: CheckCircle2, color: "bg-teal-600" },
   { name: "Public Lead & Intake Forms", href: "/forms", category: "Sales & CRM", icon: Layers, color: "bg-violet-600" },
   { name: "Team, Seats & Org Hierarchy", href: "/team", category: "Human Resources", icon: Briefcase, color: "bg-purple-600" },
   { name: "Website Builder", href: "/website", category: "Commerce", icon: Globe, color: "bg-blue-600" },
@@ -209,6 +210,7 @@ export default function BranchSetupWizardModal({
   }, [isOpen, editingBranch, isFreePlan, freeSelectedApp, accountType]);
 
   const [mounted, setMounted] = useState(false);
+  const [aiAnalysisSummary, setAiAnalysisSummary] = useState("");
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -218,7 +220,6 @@ export default function BranchSetupWizardModal({
   const currentIndustry = getIndustryById(selectedIndustryId);
 
   // AI Natural Language Business Explainer & Auto-Setup
-  const [aiAnalysisSummary, setAiAnalysisSummary] = useState("");
   const handleAiAutoConfigure = (instantLaunch = false) => {
     if (!aiPrompt.trim()) return;
     setIsAiAnalyzing(true);
