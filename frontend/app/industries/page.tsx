@@ -15,7 +15,7 @@ import {
 
 export const metadata: Metadata = {
   title: "Our Industries | 15 Vertical AI ERP & CRM Operating Systems | Beraxis",
-  description: "Explore tailored ERP, CRM, and POS blueprints for 15 global industries: padel clubs, dental clinics, artisan bakeries, auto workshops, real estate, and schools for $1/month.",
+  description: "Explore 15 industry ERP, CRM & POS blueprints (Padel Clubs, Call Centers, Hotels, Clinics, Bakeries, Real Estate, Retail, Construction & Solar EPC) with 1-Click AI Auto-Setup. 1 App Free Forever or $1/month Early Bird.",
   keywords: [
     "Our Industries",
     "Industry ERP",
@@ -29,7 +29,13 @@ export const metadata: Metadata = {
     "auto workshop management",
     "real estate property ERP",
     "school management system",
-    "manufacturing MRP cloud"
+    "manufacturing MRP cloud",
+    "call center CRM software",
+    "hotel PMS ERP software",
+    "agriculture farm ERP and solar EPC",
+    "affordable cloud ERP $1/mo",
+    "1-click AI ERP auto setup",
+    "Odoo alternative for small business"
   ],
   alternates: {
     canonical: "https://www.beraxis.online/industries",
@@ -103,7 +109,7 @@ export default function IndustriesHubPage() {
           </div>
         </div>
 
-        {/* 12 Industries Grid */}
+        {/* 15 Industries Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-24">
           {industriesList.map((ind) => (
             <div
@@ -166,10 +172,10 @@ export default function IndustriesHubPage() {
               <ArrowRight size={15} />
             </Link>
             <Link
-              href="/signup"
+              href="/ai-auto-setup"
               className="px-7 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-sm font-semibold"
             >
-              Start Free Workspace
+              Try 1-Click Explain Your Business AI
             </Link>
           </div>
         </div>

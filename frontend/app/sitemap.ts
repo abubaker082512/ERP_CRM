@@ -7,7 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = 'https://www.beraxis.online';
   const now = new Date().toISOString();
 
-  // Core Static Landing & Product Routes
+  // Core Static Landing & Product Routes (deduplicated)
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${baseUrl}`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
     { url: `${baseUrl}/erp`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
@@ -21,15 +21,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/one-dollar-erp`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
     { url: `${baseUrl}/cheap-erp-for-small-business`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
     { url: `${baseUrl}/cheap-erp-system`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
-    { url: `${baseUrl}/affordable-cloud-erp`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
-    { url: `${baseUrl}/one-dollar-erp`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
-    { url: `${baseUrl}/cheap-erp-for-small-business`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
+    { url: `${baseUrl}/industries`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
     { url: `${baseUrl}/migration`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
     { url: `${baseUrl}/features`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
-    { url: `${baseUrl}/industries`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
     { url: `${baseUrl}/affiliates`, lastModified: now, changeFrequency: 'daily', priority: 0.95 },
+    { url: `${baseUrl}/pitch-deck`, lastModified: now, changeFrequency: 'weekly', priority: 0.90 },
     { url: `${baseUrl}/donate`, lastModified: now, changeFrequency: 'daily', priority: 0.90 },
     { url: `${baseUrl}/blog`, lastModified: now, changeFrequency: 'daily', priority: 0.90 },
+    { url: `${baseUrl}/launch-creatives`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
     { url: `${baseUrl}/shop`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
     { url: `${baseUrl}/apps`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
     { url: `${baseUrl}/spreadsheets`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
@@ -62,12 +61,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.90,
   }));
 
-  // Dedicated Industry Landing Routes (15 Archetypes)
-  const industrySubRoutes: MetadataRoute.Sitemap = Object.keys(INDUSTRIES_MAP).map(slug => ({
-    url: `${baseUrl}/industries/${slug}`,
+  // Dedicated Industry Landing Routes (All 15 Vertical Archetypes + High-Res OG Blueprint Image)
+  const industrySubRoutes: MetadataRoute.Sitemap = Object.values(INDUSTRIES_MAP).map(ind => ({
+    url: `${baseUrl}/industries/${ind.slug}`,
     lastModified: now,
     changeFrequency: 'daily',
-    priority: 0.90,
+    priority: 0.95,
+    images: [ind.ogImage ? `${baseUrl}${ind.ogImage}` : `${baseUrl}/og-image.png`],
   }));
 
   // Programmatic Competitor Comparison Routes (Odoo prioritized at 1.0)
@@ -92,7 +92,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.80,
   }));
 
-  // Blog Article Routes (Odoo comparison blog post prioritized)
+  // Blog Article Routes
   const blogRoutes: MetadataRoute.Sitemap = BLOG_POSTS.map(post => ({
     url: `${baseUrl}/blog/${post.slug}`,
     lastModified: now,

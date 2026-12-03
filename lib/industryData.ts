@@ -21,6 +21,7 @@ export interface IndustryData {
   departments: string[];
   roles: string[];
   faqs: IndustryFAQ[];
+  ogImage?: string;
 }
 
 export const INDUSTRIES_MAP: Record<string, IndustryData> = {
@@ -30,23 +31,29 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     h1: "The #1 CRM for Padel Clubs, Court Booking & Pro-Shop POS",
     tagline: "Court Bookings, Member Subscriptions & Pro-Shop POS",
     metaTitle: "CRM for Padel Club & Padel Court Booking Software ($1/Mo) | BERAXIS AI",
-    metaDescription: "Looking for the best CRM for a padel club? Automate court bookings, 4-player split payments, member WhatsApp alerts, pro-shop POS, and tournament ladders in 1 click for $1/month or 1 App Free Forever.",
+    metaDescription: "Best CRM & ERP for padel, tennis & pickleball clubs. Automate 90-min court bookings, 4-player split payments, pro-shop POS & 1-click AI setup. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "CRM for padel club",
       "padel club management software",
       "padel club CRM",
       "padel court booking software",
       "ERP for padel clubs",
-      "padel court booking software",
       "automated gym management software",
       "sports club management software",
       "padel pro shop POS",
       "tennis club membership software",
-      "padel league tournament management"
+      "padel league tournament management",
+      "padel club software $1/mo",
+      "affordable padel club CRM",
+      "pickleball club booking software",
+      "padel club Odoo alternative",
+      "split payment court booking app",
+      "1-click AI ERP setup"
     ],
     themeColor: "from-sky-500 to-indigo-600",
     accentColor: "text-sky-400",
     badge: "🎾 Racket & Sports Operations",
+    ogImage: "/social_media_assets/industries/industry_01_padel-clubs.png",
     painPoints: [
       {
         title: "Double-Booked Courts & Manual WhatsApp Scheduling",
@@ -101,7 +108,7 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       },
       {
         q: "How much does Beraxis cost for a padel club?",
-        a: "Beraxis costs just $1/month ($12 billed annually) with our Early Bird Plan, unlocking all 28 modules, unlimited user seats, and court management tools with zero per-booking commission fees."
+        a: "Beraxis costs just $1/month ($12 billed annually) with our Early Bird Plan, unlocking all 30+ modules (including Built-In Office Suite & 1-Click AI Setup), unlimited team collaboration, and court management tools with zero per-booking commission fees."
       }
     ]
   },
@@ -111,8 +118,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Dental & Healthcare Clinics",
     h1: "Dental Clinic Management Software & EMR",
     tagline: "Patient Records, Dental Charts, Appointments & Recall Automation",
-    metaTitle: "Dental Clinic Management Software & Patient EMR | Beraxis AI",
-    metaDescription: "Cloud dental practice management software with graphical tooth charts, automated SMS/WhatsApp recall reminders, lab order tracking, and patient billing for $1/month.",
+    metaTitle: "Dental Clinic Management Software & Patient EMR ($1/Mo) | BERAXIS AI",
+    metaDescription: "Affordable cloud dental clinic ERP & patient EMR. Interactive tooth charts, chair scheduling, WhatsApp recalls, lab tracking & FEFO pharmacy billing. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "dental clinic management software",
       "dental practice management ERP",
@@ -120,11 +127,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "patient appointment booking dental",
       "dental charting software cloud",
       "medical clinic ERP",
-      "clinic billing and prescription software"
+      "clinic billing and prescription software",
+      "cheap dental clinic software",
+      "affordable dental practice management ERP",
+      "dental clinic Odoo alternative",
+      "cloud dental EMR $1/mo",
+      "medical clinic billing and pharmacy POS",
+      "odontogram dental software cloud"
     ],
     themeColor: "from-teal-500 to-cyan-600",
     accentColor: "text-teal-400",
     badge: "🦷 Healthcare & Clinical Operations",
+    ogImage: "/social_media_assets/industries/industry_03_dental-clinics.png",
     painPoints: [
       {
         title: "No-Shows and Broken Recall Appointments",
@@ -189,8 +203,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Bakeries & Food Service",
     h1: "Bakery & Restaurant POS System with Recipe BOM",
     tagline: "Touch POS, Kitchen Displays (KDS), Recipe Costing & Batch Production",
-    metaTitle: "Bakery & Restaurant POS System with Recipe BOM Costing | Beraxis AI",
-    metaDescription: "All-in-one food service ERP: high-speed touchscreen POS, Kitchen Display System (KDS), ingredient yield costing, batch production orders, and table management for $1/month.",
+    metaTitle: "Bakery & Restaurant POS with Kitchen Display (KDS) & Recipe BOM ($1/Mo) | BERAXIS AI",
+    metaDescription: "High-speed bakery, cafe & restaurant POS ERP. Sub-second touch checkout, live Kitchen Display (KDS), automatic recipe ingredient BOM costing & AI bill OCR. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "bakery POS software",
       "restaurant management ERP",
@@ -198,11 +212,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "kitchen display system KDS",
       "artisan bakery software",
       "cafe point of sale cloud",
-      "restaurant inventory and recipe costing"
+      "restaurant inventory and recipe costing",
+      "cheap restaurant POS software",
+      "affordable bakery management ERP",
+      "cloud kitchen KDS software",
+      "restaurant recipe costing software $1/mo",
+      "cafe POS Odoo alternative",
+      "food cost BOM inventory system"
     ],
     themeColor: "from-amber-500 to-orange-600",
     accentColor: "text-amber-400",
     badge: "🥐 Artisan Baking & Restaurant Operations",
+    ogImage: "/social_media_assets/industries/industry_05_bakeries-restaurants.png",
     painPoints: [
       {
         title: "Flour, Butter & Ingredient Cost Leakages",
@@ -267,8 +288,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Automotive Workshops & Garages",
     h1: "Auto Repair Shop & Garage Management Software",
     tagline: "Digital Job Cards, VIN Lookup, Parts Inventory & Technician Timesheets",
-    metaTitle: "Auto Repair Shop & Garage Management Software | Beraxis AI",
-    metaDescription: "All-in-one auto repair shop software: digital job cards, VIN vehicle history lookup, mechanic labor rates, spare parts inventory, and invoicing for $1/month.",
+    metaTitle: "Auto Repair Shop Software, VIN Job Cards & Garage ERP ($1/Mo) | BERAXIS AI",
+    metaDescription: "All-in-one auto repair workshop & garage management ERP. Digital VIN job cards, mechanic bay timers, spare parts POS, service reminders & accounting. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "auto repair shop software",
       "garage management software",
@@ -276,11 +297,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "auto workshop ERP",
       "auto parts inventory software",
       "car repair billing software",
-      "automotive service center management"
+      "automotive service center management",
+      "cheap auto repair shop software",
+      "affordable garage management ERP",
+      "VIN job card software $1/mo",
+      "car workshop Odoo alternative",
+      "tyre and auto parts POS inventory",
+      "mechanic bay tracking software"
     ],
     themeColor: "from-blue-600 to-indigo-700",
     accentColor: "text-blue-400",
     badge: "🚗 Automotive & Fleet Maintenance",
+    ogImage: "/social_media_assets/industries/industry_08_automotive-garages.png",
     painPoints: [
       {
         title: "Lost Mechanic Labor Hours & Paper Job Cards",
@@ -345,8 +373,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Real Estate & Property Management",
     h1: "Real Estate Property Management & Lease ERP",
     tagline: "Lease Contracts, Tenant Portals, Unit Maintenance & Agent Commissions",
-    metaTitle: "Real Estate & Property Management ERP | Beraxis AI",
-    metaDescription: "Streamline lease contracts, tenant rent collection, unit maintenance tickets, property listings, and agent commission splits in one unified ERP for $1/month.",
+    metaTitle: "Real Estate CRM & Property Management ERP + 25M Leads ($1/Mo) | BERAXIS AI",
+    metaDescription: "Close property deals 3x faster. Live unit availability matrix, lease & installment contracts, tenant billing, agent commission splits & 25M+ B2B leads. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "real estate property management software",
       "lease management ERP",
@@ -354,11 +382,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "property maintenance tracking software",
       "brokerage commission tracking",
       "commercial real estate software",
-      "Beraxis real estate"
+      "Beraxis real estate",
+      "cheap real estate CRM",
+      "affordable property management ERP",
+      "real estate agency Odoo alternative",
+      "property lease installment software $1/mo",
+      "broker commission split ERP",
+      "real estate lead capture CRM"
     ],
     themeColor: "from-blue-700 to-cyan-700",
     accentColor: "text-cyan-300",
     badge: "🏢 Property Management & Brokerage",
+    ogImage: "/social_media_assets/industries/industry_04_real-estate.png",
     painPoints: [
       {
         title: "Overdue Tenant Rent & Delayed Late Fees",
@@ -423,8 +458,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Retail & Supermarkets",
     h1: "Retail POS & Supermarket Inventory Management",
     tagline: "Barcode Scanners, Multi-Store Stock Transfers & Customer Loyalty",
-    metaTitle: "Retail POS & Supermarket Inventory Management Software | Beraxis AI",
-    metaDescription: "High-speed retail POS software for supermarkets, boutiques, and multi-store chains. Fast barcode scanning, variant matrices, and lot expiry tracking for $1/month.",
+    metaTitle: "Retail POS & Multi-Store Supermarket Inventory ERP ($1/Mo) | BERAXIS AI",
+    metaDescription: "Sub-second retail barcode POS, multi-branch stock transfers, size/color matrix, loyalty points & 3.1s AI supplier invoice OCR into GAAP ledgers. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "retail POS software",
       "supermarket inventory management",
@@ -432,11 +467,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "multi store retail ERP",
       "inventory variant matrix software",
       "grocery store point of sale",
-      "omnichannel retail software"
+      "omnichannel retail software",
+      "cheap retail POS software",
+      "affordable supermarket ERP",
+      "multi-store inventory Odoo alternative",
+      "barcode POS system $1/mo",
+      "wholesale and retail stock software",
+      "AI supplier bill OCR POS"
     ],
     themeColor: "from-emerald-500 to-green-700",
     accentColor: "text-emerald-400",
     badge: "🛍️ Multi-Store Retail & Supermarkets",
+    ogImage: "/social_media_assets/industries/industry_06_retail-supermarkets.png",
     painPoints: [
       {
         title: "Slow Checkout Lines & Barcode Glitches",
@@ -501,19 +543,26 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Construction & Contracting",
     h1: "Construction Project Management & Contractor ERP",
     tagline: "Job Costing, Subcontractor Progress Claims & Equipment Utilization",
-    metaTitle: "Construction Project Management & Contractor ERP | Beraxis AI",
-    metaDescription: "All-in-one construction ERP software: track milestone job costing, subcontractor progress claims, equipment utilization, and AIA billing for $1/month.",
+    metaTitle: "Construction ERP, BOQ Job Costing & Subcontractor Billing ($1/Mo) | BERAXIS AI",
+    metaDescription: "Prevent contractor overruns with live BOQ budget vs actuals, WBS milestones, progress claims (IPC), site material dispatch & built-in Excel/Word suite. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "construction project management software",
       "contractor job costing ERP",
       "subcontractor billing software",
       "construction estimating software",
       "equipment utilization tracking",
-      "general contractor management software"
+      "general contractor management software",
+      "cheap construction ERP software",
+      "affordable contractor management software",
+      "BOQ job costing ERP $1/mo",
+      "construction Odoo alternative",
+      "subcontractor retention and IPC billing",
+      "civil engineering project ERP"
     ],
     themeColor: "from-amber-600 to-yellow-600",
     accentColor: "text-amber-400",
     badge: "🏗️ Commercial & Residential Contracting",
+    ogImage: "/social_media_assets/industries/industry_10_construction-contracting.png",
     painPoints: [
       {
         title: "Budget Overruns Hidden Until Job Completion",
@@ -578,8 +627,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Education & Academies",
     h1: "School & Training Academy Management Software",
     tagline: "Student Admissions, Automated Tuition Fees, Attendance & Timetables",
-    metaTitle: "School & Training Academy Management Software | Beraxis AI",
-    metaDescription: "All-in-one education ERP: streamline student enrollment, recurring tuition billing, teacher timetables, exam grading, and parent communications for $1/month.",
+    metaTitle: "School & Training Academy ERP, Tuition Billing & Admissions CRM ($1/Mo) | BERAXIS AI",
+    metaDescription: "Automate student admissions CRM, batch tuition fee invoices, parent payment alerts, campus attendance, timetables & faculty payroll in 1 click. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "school management software",
       "training academy ERP",
@@ -587,11 +636,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "student attendance software",
       "academy timetable scheduler",
       "education ERP cloud",
-      "tutor academy management system"
+      "tutor academy management system",
+      "cheap school management software",
+      "affordable education ERP",
+      "school Odoo alternative",
+      "tuition fee billing software $1/mo",
+      "training academy admissions CRM",
+      "student portal and campus payroll"
     ],
     themeColor: "from-purple-600 to-indigo-700",
     accentColor: "text-purple-400",
     badge: "🎓 K-12, Universities & Training Centers",
+    ogImage: "/social_media_assets/industries/industry_13_education-academies.png",
     painPoints: [
       {
         title: "Chasing Late Tuition & Disorganized Fee Slips",
@@ -656,8 +712,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "NGOs & Non-Profit Organizations",
     h1: "NGO Grant & Donation Management Software",
     tagline: "Donor Tracking, Grant Budget Allocations, Volunteer Hours & Fund Accounting",
-    metaTitle: "NGO Grant & Donation Management Software | Beraxis AI",
-    metaDescription: "Audit-ready non-profit ERP software: track international donor grants, fund accounting, charitable project disbursements, and volunteer hours for $1/month.",
+    metaTitle: "NGO Grant Accounting, Donor CRM & Non-Profit ERP ($1/Mo) | BERAXIS AI",
+    metaDescription: "100% audit-ready NGO & charity ERP. Manage restricted donor grants, tax receipts, fund segregation, volunteer hours & field relief inventory. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "NGO management software",
       "non profit ERP software",
@@ -665,11 +721,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "donor tracking software",
       "fund accounting software",
       "charity donation CRM",
-      "nonprofit project disbursement software"
+      "nonprofit project disbursement software",
+      "cheap nonprofit accounting software",
+      "affordable NGO grant ERP",
+      "charity donor CRM Odoo alternative",
+      "restricted fund accounting $1/mo",
+      "nonprofit compliance reporting software",
+      "humanitarian relief inventory ERP"
     ],
     themeColor: "from-rose-500 to-pink-600",
     accentColor: "text-rose-400",
     badge: "🤝 Non-Profit & Humanitarian Foundations",
+    ogImage: "/social_media_assets/industries/industry_15_ngos-non-profits.png",
     painPoints: [
       {
         title: "Disqualified Donor Grants Due to Commingled Funds",
@@ -734,8 +797,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Discrete & Process Manufacturing",
     h1: "Discrete Manufacturing & Production MRP Software",
     tagline: "Multi-Level BOMs, Work Center Routings & Material Requirements Planning",
-    metaTitle: "Discrete Manufacturing & Production MRP Software | Beraxis AI",
-    metaDescription: "Modern manufacturing ERP software: multi-level Bill of Materials (BOM), work center routings, production orders, scrap tracking, and shop floor timers for $1/month.",
+    metaTitle: "Cloud Manufacturing ERP, Multi-Level BOM & MRP Software ($1/Mo) | BERAXIS AI",
+    metaDescription: "Modern factory & production ERP: multi-level Bills of Materials (BOM), shop-floor work orders, MRP procurement, batch QC & exact unit COGS. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "manufacturing ERP software",
       "production planning MRP software",
@@ -743,11 +806,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "work center routing ERP",
       "discrete manufacturing software",
       "shop floor control ERP",
-      "Beraxis manufacturing"
+      "Beraxis manufacturing",
+      "cheap manufacturing ERP",
+      "affordable MRP software",
+      "manufacturing Odoo alternative",
+      "multi-level BOM software $1/mo",
+      "shop floor work order tracking",
+      "industrial production COGS ERP"
     ],
     themeColor: "from-slate-600 to-indigo-800",
     accentColor: "text-slate-300",
     badge: "⚙️ Factory Production & Discrete MRP",
+    ogImage: "/social_media_assets/industries/industry_14_manufacturing.png",
     painPoints: [
       {
         title: "Production Halts Due to Missing Component Raw Materials",
@@ -812,19 +882,26 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Logistics & Wholesale Distribution",
     h1: "Logistics & Wholesale Distribution ERP",
     tagline: "Wave Picking, Pallet Tracking, Multi-Tier B2B Pricing & Carrier Integrations",
-    metaTitle: "Logistics & Wholesale Distribution ERP | Beraxis AI",
-    metaDescription: "Modern B2B wholesale distribution ERP: multi-warehouse pallet tracking, tiered customer pricing, wave picking, shipping labels, and CRM leads for $1/month.",
+    metaTitle: "Logistics, 3PL Warehouse & Wholesale Distribution ERP ($1/Mo) | BERAXIS AI",
+    metaDescription: "Control fleet dispatch, waybills, 3PL pallet storage, wave picking, COD settlements & multi-tier B2B wholesale pricing in 1 cloud OS. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "wholesale distribution software",
       "warehouse logistics ERP",
       "pallet tracking software",
       "B2B order management software",
       "wave picking inventory software",
-      "logistics fulfillment software cloud"
+      "logistics fulfillment software cloud",
+      "cheap logistics ERP software",
+      "affordable 3PL warehouse software",
+      "wholesale distribution Odoo alternative",
+      "fleet dispatch waybill software $1/mo",
+      "B2B tiered pricing inventory ERP",
+      "container and pallet WMS"
     ],
     themeColor: "from-cyan-600 to-blue-700",
     accentColor: "text-cyan-400",
     badge: "📦 Wholesale Distribution & Freight",
+    ogImage: "/social_media_assets/industries/industry_11_logistics-wholesale.png",
     painPoints: [
       {
         title: "Misplaced Pallets & Slow Warehouse Picking",
@@ -889,19 +966,26 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Professional Services & Agencies",
     h1: "Professional Services & Agency Management ERP",
     tagline: "Time Tracking, Client Retainers, Project Milestones & Automated Invoicing",
-    metaTitle: "Professional Services & Agency Management ERP | Beraxis AI",
-    metaDescription: "All-in-one agency software: billable hour tracking, client retainer management, project milestones, automated invoicing, and CRM for $1/month.",
+    metaTitle: "Agency, Law Firm & Consulting ERP + Built-In Office ($1/Mo) | BERAXIS AI",
+    metaDescription: "Stop paying for 5 tools. Unify client CRM, 1-click timesheet-to-invoice, retainers, 25M+ B2B leads & built-in Excel, Word & PPT Office Suite. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "professional services automation PSA",
       "agency management software",
       "agency time tracking billing software",
       "client retainer management software",
       "consulting project accounting",
-      "digital agency ERP software"
+      "digital agency ERP software",
+      "cheap agency management software",
+      "affordable consulting ERP",
+      "law firm billing Odoo alternative",
+      "timesheet to invoice software $1/mo",
+      "professional services CRM with built-in office",
+      "client retainer management ERP"
     ],
     themeColor: "from-purple-700 to-pink-700",
     accentColor: "text-purple-300",
     badge: "💼 Consulting, Agencies & Legal",
+    ogImage: "/social_media_assets/industries/industry_09_professional-services.png",
     painPoints: [
       {
         title: "Unbilled Hours & Leaking Client Retainers",
@@ -966,8 +1050,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Call Centers, BPO & Outbound Sales",
     h1: "AI Call Center Software, Power Dialer & BPO Campaign CRM",
     tagline: "Multi-Campaign Dialer, Lead Sheet Dispositions, Public Intake Forms & AHT Analytics",
-    metaTitle: "Call Center CRM, Power Dialer & BPO Campaign Software | BERAXIS AI",
-    metaDescription: "Run inbound and outbound call centers with BERAXIS AI. Multi-campaign management, Lead Sheet dispositioning, Public Form Builder, WebRTC dialer, and Average Handle Time (AHT) analytics for $1/month.",
+    metaTitle: "Call Center CRM, Power Dialer & BPO Campaign Software ($1/Mo) | BERAXIS AI",
+    metaDescription: "Complete BPO OS: Public Form Builder synced to Lead Sheets, Pre-Dial DNC Shield, Fronter-to-Closer Warm Transfers, QA Scorecards & Sales Order automation. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "call center CRM software",
       "BPO campaign management software",
@@ -976,11 +1060,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "telemarketing lead sheet software",
       "free call center software",
       "public lead intake form builder CRM",
-      "BERAXIS AI call center"
+      "BERAXIS AI call center",
+      "cheap call center software",
+      "affordable BPO CRM $1/mo",
+      "outbound power dialer CRM",
+      "warm transfer call center software",
+      "DNC shield QA scorecard BPO software",
+      "call center AHT tracking ERP"
     ],
     themeColor: "from-cyan-600 to-blue-700",
     accentColor: "text-cyan-400",
     badge: "🎧 Call Center, BPO & Tele-Sales",
+    ogImage: "/social_media_assets/industries/industry_02_call-centers-bpo.png",
     painPoints: [
       {
         title: "Disconnected Dialers, Google Sheets & CRM Silos",
@@ -1045,8 +1136,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Hospitality, Hotels, Resorts & Travel",
     h1: "Hotel Management Software (PMS), Resort POS & Travel ERP",
     tagline: "Room Reservations, Front-Desk Check-In, Housekeeping, Dining KDS & Accounting",
-    metaTitle: "Hotel Management Software (PMS), Resort POS & Hospitality ERP | BERAXIS AI",
-    metaDescription: "All-in-one Cloud PMS and ERP for hotels, resorts, and travel agencies. Manage room bookings, front-desk check-in, restaurant KDS POS, housekeeping, and GAAP accounting for $1/month.",
+    metaTitle: "Cloud Hotel PMS, Resort Dining KDS POS & Hospitality ERP ($1/Mo) | BERAXIS AI",
+    metaDescription: "Replace 5 hotel subscriptions. Unify front-desk room folios, check-in rack, restaurant & bar KDS POS, housekeeping & GAAP accounting in 30s. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "hotel management software PMS",
       "resort ERP and POS system",
@@ -1055,11 +1146,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "hotel front desk and room booking software",
       "travel agency CRM and invoicing ERP",
       "free hotel management software",
-      "BERAXIS AI hospitality"
+      "BERAXIS AI hospitality",
+      "cheap hotel management software PMS",
+      "affordable resort ERP $1/mo",
+      "hotel PMS Odoo alternative",
+      "cloud hotel front desk and POS",
+      "housekeeping turnaround PMS software",
+      "travel agency CRM ERP"
     ],
     themeColor: "from-amber-500 to-rose-600",
     accentColor: "text-amber-400",
     badge: "🏨 Hotels, Resorts & Travel",
+    ogImage: "/social_media_assets/industries/industry_07_hospitality-hotels.png",
     painPoints: [
       {
         title: "Fragmented Front Desk PMS, Restaurant POS & Accounting",
@@ -1124,8 +1222,8 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
     name: "Agriculture, Farming, Livestock & Solar/Energy",
     h1: "Agriculture ERP, Farm Management & Solar Energy Project Software",
     tagline: "Crop & Harvest Batch Tracking, Livestock Inventory, Agri-Supply Chain & Solar EPC Costing",
-    metaTitle: "Agriculture ERP, Farm Management & Solar Energy Software | BERAXIS AI",
-    metaDescription: "Modern Cloud ERP for agriculture, agribusiness, livestock farms, and solar/renewable energy contractors. Track crop yields, feed & fertilizer inventory, fleet maintenance, and GAAP accounting for $1/month.",
+    metaTitle: "Agriculture Farm Management, Cold-Chain & Solar EPC ERP ($1/Mo) | BERAXIS AI",
+    metaDescription: "Modern cloud ERP for agribusiness, livestock farms & Solar EPC contractors. Track crop batch yields, feed/fertilizer BOMs, panel serials & GAAP accounting. 1 App Free Forever or $1/mo Early Bird.",
     keywords: [
       "agriculture ERP software",
       "farm management and crop tracking ERP",
@@ -1134,11 +1232,18 @@ export const INDUSTRIES_MAP: Record<string, IndustryData> = {
       "solar EPC project management ERP",
       "renewable energy contractor CRM",
       "fertilizer and seed inventory software",
-      "BERAXIS AI agriculture"
+      "BERAXIS AI agriculture",
+      "cheap agriculture ERP software",
+      "affordable farm management ERP $1/mo",
+      "solar EPC project ERP",
+      "agribusiness Odoo alternative",
+      "crop harvest batch traceability software",
+      "solar inverter serial warranty CRM"
     ],
     themeColor: "from-emerald-600 to-lime-600",
     accentColor: "text-emerald-400",
     badge: "🌾 Agriculture, Livestock & Solar EPC",
+    ogImage: "/social_media_assets/industries/industry_12_agriculture-agritech.png",
     painPoints: [
       {
         title: "Untracked Input Costs Across Seeds, Fertilizer, Feed & Fuel",

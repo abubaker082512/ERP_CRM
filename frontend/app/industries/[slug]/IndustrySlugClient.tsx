@@ -80,7 +80,7 @@ export default function IndustrySlugClient({ industry, otherIndustries }: Indust
 
           <div className="mt-6 flex items-center justify-center gap-4 text-xs text-gray-400 flex-wrap">
             <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
-              <Check size={14} /> Full 28 Modules Unlocked
+              <Check size={14} /> 30+ Enterprise Apps • 1-Click AI Auto-Setup
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5 text-cyan-400 font-medium">
@@ -88,7 +88,7 @@ export default function IndustrySlugClient({ industry, otherIndustries }: Indust
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5 text-purple-400 font-medium">
-              <ShieldCheck size={14} /> Unlimited User Seats
+              <ShieldCheck size={14} /> Built-In Office Suite (Excel/Word/PPT)
             </span>
           </div>
         </div>
@@ -289,7 +289,7 @@ export default function IndustrySlugClient({ industry, otherIndustries }: Indust
           </h2>
 
           <p className="text-gray-300 text-sm sm:text-base max-w-2xl mx-auto mb-8 font-light">
-            Deploy your dedicated industry workspace in under 60 seconds. Get all 28 modules, unlimited team seats, and the global leads directory for just <strong className="text-white font-bold">$1/month</strong>.
+            Deploy your dedicated industry workspace in under 60 seconds. Get all 30+ apps, Built-In Office Suite (Excel/Word/PPT), and 25M+ B2B leads directory for just <strong className="text-white font-bold">$1/month</strong>.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
@@ -310,12 +310,42 @@ export default function IndustrySlugClient({ industry, otherIndustries }: Indust
           </div>
         </div>
 
+                {/* 1-Click AI Business Auto-Setup SEO Internal Cluster */}
+        <div className="mb-16 p-7 sm:p-9 rounded-3xl bg-[#070B16] border border-cyan-500/25 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-3 py-1 rounded-full inline-block">
+              New • 1-Click AI Auto-Setup Engine
+            </span>
+            <h3 className="text-xl sm:text-2xl font-extrabold text-white">
+              Explain Your {industry.name} Workflow — BERAXIS Auto-Sets Up Your Apps
+            </h3>
+            <p className="text-xs sm:text-sm text-gray-400">
+              Skip $15,000 Odoo or Salesforce consultants. Describe your operation in 1 sentence and BERAXIS AI automatically provisions your modules, Chart of Accounts, Built-In Office Suite, and roles in 30 seconds.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 shrink-0">
+            <Link
+              href="/ai-auto-setup"
+              className="px-5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-bold flex items-center gap-1.5 transition"
+            >
+              <span>Try 1-Click AI Setup</span>
+              <ArrowRight size={14} />
+            </Link>
+            <Link
+              href="/compare/odoo-alternative"
+              className="px-5 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs font-semibold transition"
+            >
+              Compare vs Odoo ($960/mo)
+            </Link>
+          </div>
+        </div>
+
         {/* Other Industries Grid */}
         <div className="pt-12 border-t border-white/10">
           <div className="flex justify-between items-center mb-8 flex-wrap gap-4">
             <div>
               <h3 className="text-xl font-bold text-white">Explore Other Industry Blueprints</h3>
-              <p className="text-xs text-gray-400">Beraxis comes pre-engineered for 12 global commercial sectors</p>
+              <p className="text-xs text-gray-400">BERAXIS AI comes pre-engineered for all 15 global commercial sectors — plus 1-Click Explain Your Business Auto-Setup</p>
             </div>
             <Link href="/industries" className="text-purple-400 hover:text-purple-300 text-xs font-semibold flex items-center gap-1">
               View All Industries <ArrowRight size={13} />
@@ -323,7 +353,7 @@ export default function IndustrySlugClient({ industry, otherIndustries }: Indust
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-            {otherIndustries.slice(0, 8).map(other => (
+            {otherIndustries.map(other => (
               <Link
                 key={other.slug}
                 href={`/industries/${other.slug}`}
