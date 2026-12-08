@@ -13,11 +13,9 @@ export default function DiscussLayout({ children }: { children: React.ReactNode 
         if (!token) router.push("/login");
     }, [router]);
 
-    if (!mounted) return null;
-
     return (
         <div className="min-h-screen bg-[#0F172A] text-white flex flex-col">
-            {children}
+            {mounted ? children : null}
         </div>
     );
 }

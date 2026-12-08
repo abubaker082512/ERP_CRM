@@ -16,12 +16,10 @@ export default function CalendarLayout({ children }: { children: React.ReactNode
         }
     }, [router]);
 
-    if (!mounted) return null;
-
     return (
         <div className="min-h-screen bg-[#0F172A] text-white flex flex-col">
             <CalendarHeader />
-            <main className="flex-1 flex flex-col overflow-hidden">{children}</main>
+            <main className="flex-1 flex flex-col overflow-hidden">{mounted ? children : null}</main>
         </div>
     );
 }
