@@ -650,6 +650,8 @@ export default function HierarchyTasksPage() {
                         ? "bg-white text-purple-700"
                         : tab.id === "approvals"
                         ? "bg-rose-500 text-white"
+                        : isLight
+                        ? "bg-purple-600 text-white"
                         : "bg-purple-500/20 text-purple-300"
                     }`}
                   >

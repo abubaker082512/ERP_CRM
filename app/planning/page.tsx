@@ -1,7 +1,7 @@
 "use client";
 
-import { fetchAPI } from '@/lib/api';
 import { useEffect, useState } from "react";
+import { useBranchContext } from "@/lib/branchContext";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import {
     Plus,
@@ -130,8 +130,74 @@ const PROJECTS_LIST = [
 ];
 
 export default function PlanningPage() {
+    const { activeBranch, getEntityStorageKey } = useBranchContext();
+    const companyId = activeBranch?.id || "default";
     const [teamMembers, setTeamMembers] = useState<TeamMember[]>(INITIAL_TEAM_MEMBERS);
     const [shifts, setShifts] = useState<ShiftSlot[]>(INITIAL_SHIFTS);
+
+    useEffect(() => {
+        const shiftKey = getEntityStorageKey("planning_shifts");
+        const memKey = getEntityStorageKey("planning_members");
+        try {
+            const sRaw = localStorage.getItem(shiftKey);
+            if (sRaw) {
+                const parsed = JSON.parse(sRaw);
+                if (Array.isArray(parsed) && parsed.length > 0) setShifts(parsed);
+            }
+            const mRaw = localStorage.getItem(memKey);
+            if (mRaw) {
+                const parsed = JSON.parse(mRaw);
+                if (Array.isArray(parsed) && parsed.length > 0) setTeamMembers(parsed);
+            }
+        } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (!activeBranch?.id && !email) return;
+        const qs = `company_id=${encodeURIComponent(activeBranch?.id || "")}&email=${encodeURIComponent(email)}`;
+        fetch(`/api/industry-ops?domain=planning_shifts&${qs}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && Array.isArray(d.items) && d.items.length > 0) {
+                    setShifts(d.items);
+                    try { localStorage.setItem(shiftKey, JSON.stringify(d.items)); } catch {}
+                }
+            })
+            .catch(() => {});
+        fetch(`/api/industry-ops?domain=planning_members&${qs}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && Array.isArray(d.items) && d.items.length > 0) {
+                    setTeamMembers(d.items);
+                    try { localStorage.setItem(memKey, JSON.stringify(d.items)); } catch {}
+                }
+            })
+            .catch(() => {});
+    }, [activeBranch?.id, getEntityStorageKey]);
+
+    const persistShifts = (next: ShiftSlot[]) => {
+        setShifts(next);
+        try { localStorage.setItem(getEntityStorageKey("planning_shifts"), JSON.stringify(next)); } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (activeBranch?.id || email) {
+            fetch("/api/industry-ops", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "save_collection", domain: "planning_shifts", company_id: activeBranch?.id || companyId, email, items: next }),
+            }).catch(() => {});
+        }
+    };
+
+    const persistMembers = (next: TeamMember[]) => {
+        setTeamMembers(next);
+        try { localStorage.setItem(getEntityStorageKey("planning_members"), JSON.stringify(next)); } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (activeBranch?.id || email) {
+            fetch("/api/industry-ops", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "save_collection", domain: "planning_members", company_id: activeBranch?.id || companyId, email, items: next }),
+            }).catch(() => {});
+        }
+    };
     const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
 
@@ -180,7 +246,7 @@ export default function PlanningPage() {
             color: color
         };
 
-        setShifts([newShift, ...shifts]);
+        persistShifts([newShift, ...shifts]);
         setIsShiftModalOpen(false);
         showToast(`📅 Scheduled shift for ${newShift.employee_name} (${durationHours} hrs)!`);
     };
@@ -201,7 +267,7 @@ export default function PlanningPage() {
             avatarBg: randomColor
         };
 
-        setTeamMembers([...teamMembers, newMem]);
+        persistMembers([...teamMembers, newMem]);
         setNewMemberName("");
         setNewMemberRole("");
         setNewMemberEmail("");

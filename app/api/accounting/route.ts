@@ -163,12 +163,38 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "pay_bill") {
-      const bills = await readClusterCollection<any[]>(clusterId, "accounting_bills", []);
+      const [bills, entries] = await Promise.all([
+        readClusterCollection<any[]>(clusterId, "accounting_bills", []),
+        readClusterCollection<any[]>(clusterId, "accounting_entries", []),
+      ]);
+      const paidBill = bills.find((b) => b.id === body.id);
       const next = bills.map((b) =>
         b.id === body.id ? { ...b, status: "Paid", paidAt: now } : b
       );
-      await writeClusterCollection(clusterId, "accounting_bills", next, { ownerEmail: email });
-      return NextResponse.json({ success: true, clusterId, bills: next });
+      let nextEntries = entries;
+      if (paidBill && paidBill.status !== "Paid") {
+        const amt = Number(paidBill.amount_total ?? paidBill.amount ?? 0);
+        const glEntry = {
+          id: `GL-BILL-${Date.now().toString().slice(-6)}`,
+          date: now.slice(0, 10),
+          journal: "Vendor Bills",
+          partner: paidBill.vendor_name || paidBill.vendor || "Supplier",
+          reference: `Bill Payment: ${paidBill.name || paidBill.id}`,
+          type: "outflow",
+          amount: -Math.abs(amt),
+          debitAccount: "2000 Accounts Payable",
+          creditAccount: "1010 Bank",
+          auto_gl: true,
+          status: "posted",
+          created_at: now,
+        };
+        nextEntries = [glEntry, ...entries];
+      }
+      await Promise.all([
+        writeClusterCollection(clusterId, "accounting_bills", next, { ownerEmail: email }),
+        writeClusterCollection(clusterId, "accounting_entries", nextEntries, { ownerEmail: email }),
+      ]);
+      return NextResponse.json({ success: true, clusterId, bills: next, entries: nextEntries });
     }
 
     const entries = await readClusterCollection<any[]>(clusterId, "accounting_entries", []);

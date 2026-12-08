@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
-import { DollarSign, Plus, X, Trash2 } from "lucide-react";
+import { DollarSign, Plus, X, Trash2, Lock, Unlock, RotateCcw } from "lucide-react";
 import { useBranchContext } from "@/lib/branchContext";
 
 const MENU_ITEMS = [
@@ -31,6 +31,9 @@ type JournalEntry = {
 export default function AccountingJournalPage() {
     const { activeBranch, getEntityStorageKey, currencySymbol } = useBranchContext();
     const [entries, setEntries] = useState<JournalEntry[]>([]);
+    const [lockedPeriods, setLockedPeriods] = useState<string[]>([]);
+    const [periodInput, setPeriodInput] = useState(() => new Date().toISOString().slice(0, 7));
+    const [periodNotice, setPeriodNotice] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [showNewModal, setShowNewModal] = useState(false);
 
@@ -44,15 +47,98 @@ export default function AccountingJournalPage() {
     const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
     const [status] = useState("posted");
 
+    const getOwnerEmail = () => {
+        if (typeof window === "undefined") return "";
+        try { return localStorage.getItem("user_email") || JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch { return ""; }
+    };
+
     useEffect(() => {
         try {
             const key = getEntityStorageKey("accounting_entries");
             const saved = localStorage.getItem(key);
-            setEntries(saved ? JSON.parse(saved) : []);
-        } catch {
-            setEntries([]);
+            if (saved) setEntries(JSON.parse(saved));
+        } catch {}
+        const cid = activeBranch?.id || "";
+        const em = getOwnerEmail();
+        if (!cid && !em) return;
+        fetch(`/api/accounting?company_id=${encodeURIComponent(cid)}&email=${encodeURIComponent(em)}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d?.success) {
+                    if (Array.isArray(d.entries)) {
+                        const mapped: JournalEntry[] = d.entries.map((e: any) => ({
+                            id: e.id,
+                            date: e.date || new Date().toISOString().slice(0, 10),
+                            ref: e.ref || e.reference || "Journal Entry",
+                            journal: e.journal || "General",
+                            partner: e.partner || "",
+                            amount: Number(e.amount) || 0,
+                            debitAccount: e.debitAccount,
+                            creditAccount: e.creditAccount,
+                            category: e.category,
+                            auto_gl: e.auto_gl,
+                            status: e.status || "posted",
+                        }));
+                        setEntries(mapped);
+                        try { localStorage.setItem(getEntityStorageKey("accounting_entries"), JSON.stringify(mapped)); } catch {}
+                    }
+                    if (Array.isArray(d.lockedPeriods)) setLockedPeriods(d.lockedPeriods);
+                }
+            })
+            .catch(() => {});
+    }, [activeBranch?.id, getEntityStorageKey]);
+
+    const handleTogglePeriodLock = async () => {
+        const isLocked = lockedPeriods.includes(periodInput);
+        const res = await fetch("/api/accounting", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                action: isLocked ? "unlock_period" : "lock_period",
+                company_id: activeBranch?.id || "default",
+                email: getOwnerEmail(),
+                period: periodInput,
+            }),
+        }).catch(() => null);
+        if (res && res.ok) {
+            const d = await res.json();
+            if (Array.isArray(d.lockedPeriods)) setLockedPeriods(d.lockedPeriods);
+            setPeriodNotice(isLocked ? `Unlocked period ${periodInput}` : `Locked period ${periodInput}`);
+            setTimeout(() => setPeriodNotice(""), 4000);
         }
-    }, [activeBranch, getEntityStorageKey]);
+    };
+
+    const handleReverseEntry = async (id: string) => {
+        const res = await fetch("/api/accounting", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                action: "reverse_entry",
+                company_id: activeBranch?.id || "default",
+                email: getOwnerEmail(),
+                id,
+            }),
+        }).catch(() => null);
+        if (res && res.ok) {
+            const d = await res.json();
+            if (Array.isArray(d.entries)) {
+                const mapped = d.entries.map((e: any) => ({
+                    id: e.id,
+                    date: e.date || new Date().toISOString().slice(0, 10),
+                    ref: e.ref || e.reference || "Journal Entry",
+                    journal: e.journal || "General",
+                    partner: e.partner || "",
+                    amount: Number(e.amount) || 0,
+                    debitAccount: e.debitAccount,
+                    creditAccount: e.creditAccount,
+                    status: e.status || "posted",
+                }));
+                saveEntries(mapped);
+            }
+            setPeriodNotice(`Created reversal entry for ${id}`);
+            setTimeout(() => setPeriodNotice(""), 4000);
+        }
+    };
 
     const saveEntries = (updated: JournalEntry[]) => {
         setEntries(updated);
@@ -84,6 +170,21 @@ export default function AccountingJournalPage() {
         };
 
         saveEntries([newEntry, ...entries]);
+        fetch("/api/accounting", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                company_id: activeBranch?.id || "default",
+                email: getOwnerEmail(),
+                id: newEntry.id,
+                date: newEntry.date,
+                journal: newEntry.journal,
+                partner: newEntry.partner,
+                reference: newEntry.ref,
+                type: category === "expense" ? "outflow" : "inflow",
+                amount: newEntry.amount,
+            }),
+        }).catch(() => {});
         setRef("");
         setPartner("");
         setAmount("");
@@ -122,13 +223,40 @@ export default function AccountingJournalPage() {
                             Balanced double-entry ledger for <strong className="text-gray-200">{activeBranch?.name || "your entity"}</strong>
                         </p>
                     </div>
-                    <button
-                        onClick={() => setShowNewModal(true)}
-                        className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-                    >
-                        <Plus size={16} /> New Journal Entry
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 bg-[#1E293B] border border-gray-700 rounded-lg px-2.5 py-1.5">
+                            <input
+                                type="month"
+                                value={periodInput}
+                                onChange={(e) => setPeriodInput(e.target.value)}
+                                className="bg-transparent text-xs text-white outline-none"
+                            />
+                            <button
+                                type="button"
+                                onClick={handleTogglePeriodLock}
+                                className={`px-2.5 py-1 rounded text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                                    lockedPeriods.includes(periodInput)
+                                        ? "bg-amber-600 hover:bg-amber-500 text-white"
+                                        : "bg-slate-700 hover:bg-slate-600 text-gray-200"
+                                }`}
+                            >
+                                {lockedPeriods.includes(periodInput) ? <Unlock size={13} /> : <Lock size={13} />}
+                                {lockedPeriods.includes(periodInput) ? "Unlock Period" : "Lock Period"}
+                            </button>
+                        </div>
+                        <button
+                            onClick={() => setShowNewModal(true)}
+                            className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+                        >
+                            <Plus size={16} /> New Journal Entry
+                        </button>
+                    </div>
                 </div>
+                {periodNotice && (
+                    <div className="mb-4 px-4 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                        {periodNotice}
+                    </div>
+                )}
 
                 {filteredEntries.length === 0 ? (
                     <div className="bg-[#1E293B] rounded-xl border border-gray-700 p-12 text-center">
@@ -179,13 +307,25 @@ export default function AccountingJournalPage() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3">
-                                            <button
-                                                onClick={() => handleDeleteEntry(entry.id)}
-                                                className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/20 text-red-400 transition-colors cursor-pointer"
-                                                title="Delete Entry"
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
+                                            <div className="flex items-center gap-1.5">
+                                                {entry.status === "posted" && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleReverseEntry(entry.id)}
+                                                        className="p-1.5 rounded-lg bg-white/5 hover:bg-amber-500/20 text-amber-400 transition-colors cursor-pointer"
+                                                        title="Reverse Entry"
+                                                    >
+                                                        <RotateCcw size={14} />
+                                                    </button>
+                                                )}
+                                                <button
+                                                    onClick={() => handleDeleteEntry(entry.id)}
+                                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/20 text-red-400 transition-colors cursor-pointer"
+                                                    title="Delete Entry"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

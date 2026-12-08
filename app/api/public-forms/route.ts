@@ -467,12 +467,30 @@ export async function PUT(req: NextRequest) {
       createdAt: new Date().toISOString(),
     };
 
-    const existingLeads = await readClusterCollection<any[]>(
-      targetCluster,
-      "form_submissions",
-      []
-    );
-    await writeClusterCollection(targetCluster, "form_submissions", [lead, ...existingLeads]);
+    const [existingLeads, existingCrmLeads] = await Promise.all([
+      readClusterCollection<any[]>(targetCluster, "form_submissions", []),
+      readClusterCollection<any[]>(targetCluster, "crm_leads", []),
+    ]);
+    const crmLead = {
+      id: lead.id,
+      name: lead.company ? `${lead.name} — ${lead.company}` : lead.name,
+      type: "opportunity",
+      company_name: lead.company || "",
+      email: lead.email,
+      phone: lead.phone,
+      status: "New",
+      expected_revenue: 15000,
+      probability: 20,
+      priority: 1,
+      source: lead.source,
+      campaign: lead.campaign,
+      notes: lead.notes,
+      created_at: lead.createdAt,
+    };
+    await Promise.all([
+      writeClusterCollection(targetCluster, "form_submissions", [lead, ...existingLeads]),
+      writeClusterCollection(targetCluster, "crm_leads", [crmLead, ...existingCrmLeads]),
+    ]);
 
     if (formId !== "beraxis-callback") {
       const clusterForms = await readClusterCollection<PublicFormDef[]>(

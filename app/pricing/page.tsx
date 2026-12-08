@@ -195,7 +195,7 @@ export default function PricingPage() {
                                         key={preset}
                                         type="button"
                                         onClick={() => setUsersCount(preset)}
-                                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer text-center whitespace-nowrap ${
+                                        className={`px-1.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-bold border transition-all cursor-pointer text-center whitespace-nowrap ${
                                             usersCount === preset
                                                 ? "bg-purple-600 border-purple-500 text-white"
                                                 : "bg-white/5 border-white/10 text-gray-300 hover:text-white"

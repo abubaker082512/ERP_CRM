@@ -107,7 +107,8 @@ Live production E2E verification scripts (run against `https://www.beraxis.onlin
 
 | Date | Commit | Summary of Changes |
 | :--- | :--- | :--- |
-| **2026-12-07** | *(Docs)* | Added `docs/BERAXIS_15_INDUSTRIES_FEATURES.md`, `docs/BERAXIS_CALL_CENTER_USER_GUIDE_AND_FLOW.md`, `docs/CODEBASE_TRACKER.md`, and `.agents/rules/codebase_tracker.md` for instant codebase lookup & live change tracking. |
+| **2026-12-08** | *(Option A)* | Full-system P0/P1/P2 audit remediation: normalized Accounting invoice amounts & added period lock/reversal + vendor bill auto-GL; wired Attendance Kiosk, Payroll sub-pages, To-Do, Project Tasks, Planning, Timesheets, Surveys, Sign, and Universal Migration to cluster APIs; fixed Automotive double-invoicing, NGO tranche billing, Real Estate housekeeping/leaseEnd, Leads Pool & Public Forms -> CRM sync; added Call Center DNC removal sync & Agent access picker, Buyer Portal audio stream player, Data Export Center cluster fetch, Recharts on CRM/MRP reporting, and UI/401 polish. |
+| **2026-12-07** | `f9ea6f2` | Added `docs/BERAXIS_15_INDUSTRIES_FEATURES.md`, `docs/BERAXIS_CALL_CENTER_USER_GUIDE_AND_FLOW.md`, `docs/CODEBASE_TRACKER.md`, and `.agents/rules/codebase_tracker.md` for instant codebase lookup & live change tracking. |
 | **2026-12-03** | `43fde2d` | Rendered External Buyer Portal (`?token=bpt_...`) full-bleed white-label without ERP shell/widgets; preserved contracted salary on fresh payroll runs when prior closed cycle has no punches for newly hired staff. |
 | **2026-12-02** | `00f6f60` | Fixed React hook ordering in `BranchSetupWizardModal.tsx` and added Buyer Portal module to wizard catalog. |
 | **2026-12-02** | `2ccd562` | Added `Unlimited (∞)` seat tier, `10,000`-row pagination, `500`-row chunked bulk CSV onboarding, and server-side 7-level hierarchy filtering across Team, Call Center, Buyer Portal, and Attendance APIs. |

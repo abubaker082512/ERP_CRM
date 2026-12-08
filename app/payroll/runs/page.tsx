@@ -1,35 +1,44 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import PayrollHeader from "@/components/payroll/PayrollHeader";
-import { Plus, Play, CheckCircle, Clock, Calendar, AlertCircle } from "lucide-react";
-import { fetchAPI } from "@/lib/api";
+import { useBranchContext } from "@/lib/branchContext";
+import { Plus, Calendar } from "lucide-react";
 
 type PayrollRun = {
     id: string;
-    name: string;
-    date_start: string;
-    date_end: string;
-    state: string;
-    created_at: string;
+    period?: string;
+    currency?: string;
+    totalNet?: number;
+    employeeCount?: number;
+    workflowStage?: string;
+    createdAt?: string;
 };
 
 export default function PayrollRunsPage() {
+    const router = useRouter();
+    const { activeBranch } = useBranchContext();
+    const companyId = activeBranch?.id || "";
     const [runs, setRuns] = useState<PayrollRun[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string>("");
 
     useEffect(() => {
         fetchRuns();
-    }, []);
+    }, [companyId]);
 
     const fetchRuns = async () => {
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (!companyId && !email) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
-            const res = await fetchAPI("/payroll/runs");
+            const res = await fetch(`/api/payroll?company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(email)}`, { cache: "no-store" });
             if (res.ok) {
                 const data = await res.json();
-                setRuns(data || []);
+                setRuns(Array.isArray(data?.runs) ? data.runs : []);
             } else {
                 setRuns([]);
             }
@@ -48,10 +57,13 @@ export default function PayrollRunsPage() {
             <div className="flex-1 p-8 overflow-y-auto">
                 <div className="flex justify-between items-center mb-6">
                     <div>
-                        <h1 className="text-2xl font-bold">Payroll Batches & Runs</h1>
+                        <h1 className="text-2xl font-bold">Payroll Batches &amp; Runs</h1>
                         <p className="text-sm text-gray-400">Manage monthly and bi-weekly salary batches</p>
                     </div>
-                    <button className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 font-medium">
+                    <button
+                        onClick={() => router.push("/payroll")}
+                        className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 font-medium cursor-pointer"
+                    >
                         <Plus size={18} /> New Payroll Run
                     </button>
                 </div>
@@ -65,7 +77,10 @@ export default function PayrollRunsPage() {
                         <p className="text-gray-400 text-sm mb-6">
                             Create batch payroll runs to process salaries for all department employees simultaneously.
                         </p>
-                        <button className="galaxy-btn-primary !py-2.5 !px-6 text-sm inline-flex items-center gap-2">
+                        <button
+                            onClick={() => router.push("/payroll")}
+                            className="galaxy-btn-primary !py-2.5 !px-6 text-sm inline-flex items-center gap-2 cursor-pointer"
+                        >
                             <Plus size={16} /> Create First Batch
                         </button>
                     </div>
@@ -74,26 +89,28 @@ export default function PayrollRunsPage() {
                         <table className="w-full text-left">
                             <thead className="bg-[#0F172A] border-b border-gray-700 text-xs text-gray-400 uppercase">
                                 <tr>
-                                    <th className="p-4">Batch Name</th>
-                                    <th className="p-4">Period Start</th>
-                                    <th className="p-4">Period End</th>
-                                    <th className="p-4">Status</th>
+                                    <th className="p-4">Run ID / Period</th>
+                                    <th className="p-4">Staff Count</th>
+                                    <th className="p-4">Total Net</th>
+                                    <th className="p-4">Stage</th>
                                     <th className="p-4 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-700 text-sm">
                                 {runs.map((r) => (
                                     <tr key={r.id} className="hover:bg-white/5">
-                                        <td className="p-4 font-semibold text-white">{r.name}</td>
-                                        <td className="p-4 text-gray-300">{r.date_start}</td>
-                                        <td className="p-4 text-gray-300">{r.date_end}</td>
+                                        <td className="p-4 font-semibold text-white">{r.period || r.id}</td>
+                                        <td className="p-4 text-gray-300">{r.employeeCount || 0}</td>
+                                        <td className="p-4 text-gray-300">{r.currency || "PKR"} {(Number(r.totalNet) || 0).toLocaleString()}</td>
                                         <td className="p-4">
-                                            <span className="px-2 py-1 text-xs rounded-full bg-blue-500/20 text-blue-400">
-                                                {r.state || "draft"}
+                                            <span className="px-2 py-1 text-xs rounded-full bg-blue-500/20 text-blue-400 uppercase">
+                                                {r.workflowStage || "draft"}
                                             </span>
                                         </td>
                                         <td className="p-4 text-right">
-                                            <button className="text-purple-400 hover:text-purple-300 text-sm font-medium">View</button>
+                                            <button onClick={() => router.push("/payroll")} className="text-purple-400 hover:text-purple-300 text-sm font-medium cursor-pointer">
+                                                Open in Console
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}

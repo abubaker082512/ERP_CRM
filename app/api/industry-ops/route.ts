@@ -24,6 +24,16 @@ const COLLECTION_MAP: Record<string, string> = {
   projects: "project_milestones",
   timesheets: "timesheets",
   helpdesk_tickets: "helpdesk_tickets",
+  helpdesk_sla: "helpdesk_sla",
+  todo_items: "todo_items",
+  salary_structures: "salary_structures",
+  project_tasks: "project_tasks",
+  projects_list: "projects_list",
+  planning_shifts: "planning_shifts",
+  planning_members: "planning_members",
+  surveys: "surveys",
+  sign_documents: "sign_documents",
+  knowledge_articles: "knowledge_articles",
 };
 
 export async function GET(req: NextRequest) {
@@ -274,9 +284,14 @@ export async function POST(req: NextRequest) {
     // 2. Automotive Workshop: Complete Vehicle Job Card -> Deduct Parts + Post Sales & Accounting Invoice!
     if (action === "complete_job_card") {
       const jobs = await readClusterCollection<any[]>(clusterId, "automotive_jobs", []);
+      const existingJob = body.id ? jobs.find((j) => j.id === body.id) : null;
+      if (existingJob && existingJob.status === "invoiced") {
+        return NextResponse.json({ success: true, alreadyInvoiced: true, clusterId, jobCard: existingJob });
+      }
+
       const inv = await readClusterCollection<any[]>(clusterId, "inventory", []);
-      const partsTotal = Number(body.partsTotal || 145);
-      const laborTotal = Number(body.laborTotal || 120);
+      const partsTotal = Number(body.partsTotal ?? existingJob?.partsTotal ?? 145);
+      const laborTotal = Number(body.laborTotal ?? existingJob?.laborTotal ?? 120);
       const totalAmount = Number((partsTotal + laborTotal).toFixed(2));
 
       if (body.partSku && inv.length > 0) {
@@ -289,19 +304,23 @@ export async function POST(req: NextRequest) {
       }
 
       const jobRecord = {
+        ...(existingJob || {}),
         id: body.id || `JC-${Date.now().toString().slice(-4)}`,
-        vehicle: body.vehicle || "2024 Toyota Land Cruiser",
-        licensePlate: body.licensePlate || "DXB-40912",
-        vin: body.vin || "JTMCY7AJ9P40129",
-        customer: body.customer || "Fleet Account",
-        serviceRequested: body.serviceRequested || "Full Synthetic Service + Ceramic Brake Pads",
+        vehicle: body.vehicle || existingJob?.vehicle || "2024 Toyota Land Cruiser",
+        licensePlate: body.licensePlate || existingJob?.licensePlate || "DXB-40912",
+        vin: body.vin || existingJob?.vin || "JTMCY7AJ9P40129",
+        customer: body.customer || existingJob?.customer || "Fleet Account",
+        serviceRequested: body.serviceRequested || existingJob?.serviceRequested || "Full Synthetic Service + Ceramic Brake Pads",
         partsTotal,
         laborTotal,
         status: "invoiced",
-        openedDate: new Date().toISOString().slice(0, 10),
+        openedDate: existingJob?.openedDate || new Date().toISOString().slice(0, 10),
       };
 
-      await writeClusterCollection(clusterId, "automotive_jobs", [jobRecord, ...jobs], { ownerEmail: email });
+      const nextJobs = existingJob
+        ? jobs.map((j) => (j.id === jobRecord.id ? jobRecord : j))
+        : [jobRecord, ...jobs];
+      await writeClusterCollection(clusterId, "automotive_jobs", nextJobs, { ownerEmail: email });
       const synced = await appendSyncedOrderAndInvoice(clusterId, email, {
         prefix: "AUTO",
         industryId: "automotive_workshop",
@@ -309,7 +328,7 @@ export async function POST(req: NextRequest) {
         itemName: `${jobRecord.vehicle} (${jobRecord.licensePlate}) — ${jobRecord.serviceRequested}`,
         amount: totalAmount,
         uom: "Job Card",
-        meta: { vin: jobRecord.vin, plate: jobRecord.licensePlate },
+        meta: { vin: jobRecord.vin, plate: jobRecord.licensePlate, jobId: jobRecord.id },
       });
 
       return NextResponse.json({ success: true, clusterId, jobCard: jobRecord, salesOrder: synced.orderDoc });
@@ -409,8 +428,10 @@ export async function POST(req: NextRequest) {
       const programs = await readClusterCollection<any[]>(clusterId, "ngo_programs", []);
       const grantAmount = Number(body.grantAmount || 25000);
       const disbursedAmount = Number(body.disbursedAmount || 10000);
+      const trancheAmount = Number(body.trancheAmount || 5000);
+      const existingProg = programs.find((p) => p.id === body.id || p.programTitle === body.programTitle);
       const prog = {
-        id: `NGO-${Date.now().toString().slice(-4)}`,
+        id: existingProg?.id || body.id || `NGO-${Date.now().toString().slice(-4)}`,
         programTitle: body.programTitle || "Clean Water & Solar Wells Initiative",
         donorName: body.donorName || "Global Relief Foundation",
         fundType: body.fundType || "restricted",
@@ -419,17 +440,20 @@ export async function POST(req: NextRequest) {
         beneficiariesReached: Number(body.beneficiariesReached || 850),
         status: "active",
         region: body.region || "South Asia",
-        startDate: new Date().toISOString().slice(0, 10),
+        startDate: existingProg?.startDate || new Date().toISOString().slice(0, 10),
       };
-      await writeClusterCollection(clusterId, "ngo_programs", [prog, ...programs], { ownerEmail: email });
+      const nextProgs = existingProg
+        ? programs.map((p) => (p.id === prog.id ? prog : p))
+        : [prog, ...programs];
+      await writeClusterCollection(clusterId, "ngo_programs", nextProgs, { ownerEmail: email });
 
       const synced = await appendSyncedOrderAndInvoice(clusterId, email, {
         prefix: "GRANT",
         industryId: "ngos",
         customerName: prog.donorName,
-        itemName: `${prog.programTitle} (${prog.fundType.toUpperCase()} FUND)`,
-        amount: grantAmount,
-        uom: "Grant",
+        itemName: `${prog.programTitle} — Tranche Disbursement (${prog.fundType.toUpperCase()} FUND)`,
+        amount: trancheAmount,
+        uom: "Tranche",
       });
 
       return NextResponse.json({ success: true, clusterId, program: prog, salesOrder: synced.orderDoc });
@@ -514,7 +538,7 @@ export async function POST(req: NextRequest) {
       const nextOps = [opRecord, ...ops.filter((o) => o.id !== opRecord.id)];
       await writeClusterCollection(clusterId, "inventory_operations", nextOps, { ownerEmail: email });
 
-      return NextResponse.json({ success: true, clusterId, operation: opRecord, operations: nextOps });
+      return NextResponse.json({ success: true, clusterId, operation: opRecord, operations: nextOps, inventory: nextInv });
     }
 
     // 9. Professional Services & Construction: Convert Billable Timesheets / Project Milestone -> Invoice

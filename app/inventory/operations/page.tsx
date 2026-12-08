@@ -93,6 +93,11 @@ export default function InventoryOperationsPage() {
       setOperations(next);
       try { localStorage.setItem(getEntityStorageKey("inventory_operations"), JSON.stringify(next)); } catch {}
       if (data.success) {
+        if (Array.isArray(data.inventory)) {
+          try {
+            localStorage.setItem(getEntityStorageKey("inventory_products"), JSON.stringify(data.inventory));
+          } catch {}
+        }
         setToast(`Validated ${op.id}: ${op.type === "receipt" ? `+${op.quantity} added to` : op.type === "delivery" ? `-${op.quantity} picked from` : `${op.quantity} transferred in`} Inventory!`);
         setTimeout(() => setToast(""), 4000);
       }

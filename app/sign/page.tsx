@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useBranchContext } from "@/lib/branchContext";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import {
     FileSignature,
@@ -114,10 +115,47 @@ const INITIAL_AGREEMENTS: SignAgreement[] = [
 ];
 
 export default function SignPage() {
+    const { activeBranch, getEntityStorageKey } = useBranchContext();
+    const companyId = activeBranch?.id || "default";
     const [agreements, setAgreements] = useState<SignAgreement[]>(INITIAL_AGREEMENTS);
     const [selectedStatus, setSelectedStatus] = useState<string>("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [toastMsg, setToastMsg] = useState("");
+
+    useEffect(() => {
+        const key = getEntityStorageKey("sign_documents");
+        try {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) setAgreements(parsed);
+            }
+        } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (!activeBranch?.id && !email) return;
+        fetch(`/api/industry-ops?domain=sign_documents&company_id=${encodeURIComponent(activeBranch?.id || "")}&email=${encodeURIComponent(email)}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && Array.isArray(d.items) && d.items.length > 0) {
+                    setAgreements(d.items);
+                    try { localStorage.setItem(key, JSON.stringify(d.items)); } catch {}
+                }
+            })
+            .catch(() => {});
+    }, [activeBranch?.id, getEntityStorageKey]);
+
+    const persistAgreements = (next: SignAgreement[]) => {
+        setAgreements(next);
+        try { localStorage.setItem(getEntityStorageKey("sign_documents"), JSON.stringify(next)); } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (activeBranch?.id || email) {
+            fetch("/api/industry-ops", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "save_collection", domain: "sign_documents", company_id: activeBranch?.id || companyId, email, items: next }),
+            }).catch(() => {});
+        }
+    };
 
     // Modals
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -234,7 +272,7 @@ export default function SignPage() {
             security_hash: `SHA256: ${Math.random().toString(16).substring(2, 14)}...${Math.random().toString(16).substring(2, 6)}`
         };
 
-        setAgreements([newAgr, ...agreements]);
+        persistAgreements([newAgr, ...agreements]);
         setIsCreateModalOpen(false);
         setNewTitle("");
         setSignerEmail("");
@@ -244,24 +282,46 @@ export default function SignPage() {
 
     const handleExecuteSign = (agreementId: string) => {
         let signatureRepresentation = typedSignature;
+        let drawnImage: string | undefined = uploadedSignImage || undefined;
         if (signatureMode === "draw") {
             signatureRepresentation = "Hand-Drawn Digital Canvas Signature";
+            try {
+                if (canvasRef.current) drawnImage = canvasRef.current.toDataURL("image/png");
+            } catch {}
         } else if (signatureMode === "upload") {
             signatureRepresentation = "Uploaded Graphic Signature Seal";
         }
 
-        setAgreements(agreements.map(a => {
+        const updated = agreements.map(a => {
             if (a.id === agreementId) {
                 return {
                     ...a,
-                    status: "signed",
+                    status: "signed" as const,
                     signed_at: new Date().toISOString(),
                     signature_data: signatureRepresentation,
-                    signature_image: uploadedSignImage || undefined
+                    signature_image: drawnImage
                 };
             }
             return a;
-        }));
+        });
+        persistAgreements(updated);
+        const signedAgr = updated.find(a => a.id === agreementId);
+        if (signedAgr) {
+            try {
+                const cKey = getEntityStorageKey("hr_contracts");
+                const existingContracts = JSON.parse(localStorage.getItem(cKey) || "[]");
+                if (Array.isArray(existingContracts)) {
+                    localStorage.setItem(cKey, JSON.stringify([{
+                        id: signedAgr.id,
+                        name: signedAgr.title,
+                        employee_name: signedAgr.signer_name,
+                        status: "Signed",
+                        date_start: (signedAgr.signed_at || new Date().toISOString()).slice(0, 10),
+                        wage: 0,
+                    }, ...existingContracts.filter((c: any) => c.id !== signedAgr.id)]));
+                }
+            } catch {}
+        }
 
         setIsSignModalOpen(false);
         setTargetSignAgreement(null);
@@ -284,7 +344,7 @@ export default function SignPage() {
             placed_stamps: placedStamps
         };
 
-        setAgreements([newAgr, ...agreements]);
+        persistAgreements([newAgr, ...agreements]);
         setIsPdfDesignerOpen(false);
         showToast(`✅ Signed & sealed ${designerPdfName}! Available for instant export.`);
     };

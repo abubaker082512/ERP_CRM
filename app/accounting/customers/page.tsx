@@ -56,14 +56,46 @@ export default function AccountingCustomersPage() {
     const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 30 * 86400000).toISOString().split("T")[0]);
 
     useEffect(() => {
+        const normalizeInv = (raw: any): Invoice => {
+            const amt = Number(raw?.amount ?? raw?.amount_total ?? raw?.total ?? 0) || 0;
+            const dStr = raw?.date || raw?.invoice_date || raw?.created_at || new Date().toISOString().split("T")[0];
+            return {
+                ...raw,
+                id: String(raw?.id || raw?.name || `INV-${Date.now()}`),
+                customer: String(raw?.customer || raw?.customer_name || raw?.partner || "Client"),
+                amount: amt,
+                status: String(raw?.status || raw?.state || "posted").toLowerCase(),
+                date: String(dStr).slice(0, 10),
+                due_date: String(raw?.due_date || dStr).slice(0, 10),
+            };
+        };
+        let localList: Invoice[] = [];
         try {
             const key = getEntityStorageKey("accounting_invoices");
             const saved = localStorage.getItem(key);
-            setInvoices(saved ? JSON.parse(saved) : []);
-        } catch {
-            setInvoices([]);
-        }
-    }, [activeBranch, getEntityStorageKey]);
+            const parsed = saved ? JSON.parse(saved) : [];
+            if (Array.isArray(parsed)) localList = parsed.map(normalizeInv);
+        } catch {}
+        setInvoices(localList);
+
+        let ownerEmail = "";
+        try {
+            ownerEmail = JSON.parse(localStorage.getItem("user") || "{}").email || "";
+        } catch {}
+        const cid = activeBranch?.id || "CMP-001";
+        fetch(`/api/accounting?company_id=${encodeURIComponent(cid)}&email=${encodeURIComponent(ownerEmail)}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d?.success && Array.isArray(d.invoices) && d.invoices.length > 0) {
+                    const merged = d.invoices.map(normalizeInv);
+                    setInvoices(merged);
+                    try {
+                        localStorage.setItem(getEntityStorageKey("accounting_invoices"), JSON.stringify(merged));
+                    } catch {}
+                }
+            })
+            .catch(() => {});
+    }, [activeBranch?.id]);
 
     const saveInvoices = (updated: Invoice[]) => {
         setInvoices(updated);
@@ -233,8 +265,8 @@ export default function AccountingCustomersPage() {
 
     const filteredInvoices = invoices.filter(
         (inv) =>
-            inv.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            inv.id.toLowerCase().includes(searchTerm.toLowerCase())
+            (inv.customer || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (inv.id || "").toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     return (
@@ -261,7 +293,7 @@ export default function AccountingCustomersPage() {
                                 {filteredInvoices.length} invoices • $
                                 {filteredInvoices
                                     .filter((i) => i.status !== "void")
-                                    .reduce((sum, i) => sum + i.amount, 0)
+                                    .reduce((sum, i) => sum + (Number(i.amount) || 0), 0)
                                     .toLocaleString()}{" "}
                                 total ({activeBranch?.name || "Isolated Entity"})
                             </p>
@@ -320,7 +352,7 @@ export default function AccountingCustomersPage() {
                                         <td className="px-4 py-3 text-gray-300">{invoice.customer}</td>
                                         <td className="px-4 py-3 text-gray-400">{new Date(invoice.date).toLocaleDateString()}</td>
                                         <td className="px-4 py-3 text-gray-400">{new Date(invoice.due_date).toLocaleDateString()}</td>
-                                        <td className="px-4 py-3 text-green-400 font-semibold">{currencySymbol}{invoice.amount.toLocaleString()}</td>
+                                        <td className="px-4 py-3 text-green-400 font-semibold">{currencySymbol}{(Number(invoice.amount) || 0).toLocaleString()}</td>
                                         <td className="px-4 py-3">
                                             <span
                                                 className={`px-2 py-1 rounded text-xs font-medium uppercase ${
@@ -395,7 +427,7 @@ export default function AccountingCustomersPage() {
                                             <div key={invoice.id} className="bg-[#1E293B] border border-gray-700 rounded-lg p-4 hover:border-blue-500 transition-all">
                                                 <div className="flex justify-between mb-2">
                                                     <span className="font-medium text-white">{invoice.id}</span>
-                                                    <span className="text-green-400 font-semibold">{currencySymbol}{invoice.amount.toLocaleString()}</span>
+                                                    <span className="text-green-400 font-semibold">{currencySymbol}{(Number(invoice.amount) || 0).toLocaleString()}</span>
                                                 </div>
                                                 <div className="text-sm text-gray-400 mb-2">{invoice.customer}</div>
                                                 <div className="text-xs text-gray-500">Due: {new Date(invoice.due_date).toLocaleDateString()}</div>

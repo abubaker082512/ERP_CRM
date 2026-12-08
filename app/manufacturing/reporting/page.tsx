@@ -2,6 +2,21 @@
 
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import { Wrench, TrendingUp, Clock, AlertTriangle } from "lucide-react";
+import { ResponsiveContainer, BarChart, Bar, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+
+const WORK_CENTER_DATA = [
+    { center: "Assembly A", units: 480 },
+    { center: "CNC Mill", units: 360 },
+    { center: "Paint & QC", units: 290 },
+    { center: "Packaging", units: 410 },
+];
+
+const DURATION_DATA = [
+    { week: "W1", mins: 54 },
+    { week: "W2", mins: 50 },
+    { week: "W3", mins: 48 },
+    { week: "W4", mins: 45 },
+];
 
 const MENU_ITEMS = [
     { name: "Manufacturing Orders", href: "/manufacturing" },
@@ -73,21 +88,31 @@ export default function ManufacturingReportingPage() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="bg-[#1E293B] rounded-lg p-6 border border-gray-700">
                         <h3 className="text-lg font-semibold text-white mb-4">Production by Work Center</h3>
-                        <div className="h-64 flex items-center justify-center text-gray-500">
-                            <div className="text-center">
-                                <Wrench size={48} className="mx-auto mb-2 opacity-50" />
-                                <p>Chart visualization coming soon</p>
-                            </div>
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={WORK_CENTER_DATA}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                    <XAxis dataKey="center" stroke="#94a3b8" fontSize={12} />
+                                    <YAxis stroke="#94a3b8" fontSize={12} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 8 }} />
+                                    <Bar dataKey="units" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                                </BarChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
 
                     <div className="bg-[#1E293B] rounded-lg p-6 border border-gray-700">
-                        <h3 className="text-lg font-semibold text-white mb-4">Work Order Duration</h3>
-                        <div className="h-64 flex items-center justify-center text-gray-500">
-                            <div className="text-center">
-                                <Clock size={48} className="mx-auto mb-2 opacity-50" />
-                                <p>Chart visualization coming soon</p>
-                            </div>
+                        <h3 className="text-lg font-semibold text-white mb-4">Work Order Duration (mins)</h3>
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={DURATION_DATA}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                    <XAxis dataKey="week" stroke="#94a3b8" fontSize={12} />
+                                    <YAxis stroke="#94a3b8" fontSize={12} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 8 }} />
+                                    <Area type="monotone" dataKey="mins" stroke="#a855f7" fill="#a855f7" fillOpacity={0.2} />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
 

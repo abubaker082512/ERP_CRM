@@ -157,20 +157,81 @@ function MigrationContent() {
         setCurrentStep(4);
     };
 
-    const handleExecuteIngest = (skipDuplicates: boolean) => {
+    const handleExecuteIngest = async (skipDuplicates: boolean) => {
         setIsIngesting(true);
-        setTimeout(() => {
-            const rowsToCommit = skipDuplicates 
-                ? parsedRows.filter(r => r._status !== "duplicate") 
-                : parsedRows;
+        const rowsToCommit = skipDuplicates 
+            ? parsedRows.filter(r => r._status !== "duplicate") 
+            : parsedRows;
 
-            const { committedCount: count, targetStorageKey } = commitMigrationToStorage(targetEntity, rowsToCommit);
+        const { committedCount: count, targetStorageKey } = commitMigrationToStorage(targetEntity, rowsToCommit);
 
-            setIsIngesting(false);
-            setCommittedCount(count);
-            setDestinationHref(targetStorageKey);
-            setShowCertificate(true);
-        }, 800);
+        // Also sync to live cluster APIs so records appear in CRM, Accounting, and Inventory immediately
+        try {
+            const companyId = typeof window !== "undefined" ? (localStorage.getItem("active_branch_id") || "default") : "default";
+            const ownerEmail = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+            const validRows = rowsToCommit.filter(r => r._status === "valid" || r._status === "warning");
+            if (targetEntity === "customers") {
+                await Promise.all(validRows.slice(0, 50).map((row, idx) =>
+                    fetch("/api/crm/leads", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            company_id: companyId,
+                            owner_email: ownerEmail,
+                            id: `MIG-${Date.now()}-${idx}`,
+                            name: row.name || "Migrated Customer",
+                            company_name: row.company || row.name || "",
+                            email: row.email || "",
+                            phone: row.phone || "",
+                            status: "Won",
+                            type: "customer",
+                            expected_revenue: Number(row.balance) || 0,
+                        }),
+                    }).catch(() => {})
+                ));
+            } else if (targetEntity === "invoices") {
+                await Promise.all(validRows.slice(0, 50).map((row, idx) =>
+                    fetch("/api/accounting", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            action: "create_invoice",
+                            company_id: companyId,
+                            owner_email: ownerEmail,
+                            id: `INV-MIG-${Date.now()}-${idx}`,
+                            customer: row.partner_name || "Customer",
+                            amount: Number(row.amount_total) || 0,
+                            date: row.date || new Date().toISOString().split("T")[0],
+                            due_date: row.due_date || new Date().toISOString().split("T")[0],
+                            status: row.status?.toLowerCase().includes("paid") ? "Paid" : "Pending",
+                        }),
+                    }).catch(() => {})
+                ));
+            } else if (targetEntity === "products") {
+                await Promise.all(validRows.slice(0, 50).map((row, idx) =>
+                    fetch("/api/inventory", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            company_id: companyId,
+                            owner_email: ownerEmail,
+                            id: `PROD-MIG-${Date.now()}-${idx}`,
+                            name: row.name || "Migrated Product",
+                            sku: row.sku || `SKU-${Date.now().toString().slice(-4)}-${idx}`,
+                            price: Number(row.list_price) || 0,
+                            cost: Number(row.standard_price) || 0,
+                            quantity: Number(row.qty_available) || 0,
+                            category: row.category || "All",
+                        }),
+                    }).catch(() => {})
+                ));
+            }
+        } catch {}
+
+        setIsIngesting(false);
+        setCommittedCount(count);
+        setDestinationHref(targetStorageKey);
+        setShowCertificate(true);
     };
 
     const steps = [

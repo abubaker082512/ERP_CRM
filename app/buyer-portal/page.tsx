@@ -223,9 +223,18 @@ function BuyerPortalInner() {
                         </button>
                       )}
                       {c.recordingPlaybackAvailable ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 font-bold">
-                          <Headphones size={12} /> Stream Active (No Download)
-                        </span>
+                        <div className="inline-flex flex-col items-end gap-1">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600/20 text-emerald-300 font-bold text-[10px]">
+                            <Headphones size={11} /> Stream Active (No Download)
+                          </span>
+                          <audio
+                            controls
+                            controlsList="nodownload noplaybackrate"
+                            onContextMenu={(e) => e.preventDefault()}
+                            className="h-7 w-44"
+                            src={(c as any).recordingUrl || `data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=`}
+                          />
+                        </div>
                       ) : (
                         <button
                           onClick={async () => {

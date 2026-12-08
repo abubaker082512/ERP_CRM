@@ -223,6 +223,8 @@ export default function RealEstatePropertyPage() {
           sqft: unit.sqft,
           amount: unit.monthlyRent,
           housekeeping: unit.housekeeping || "Clean",
+          leaseStart: unit.leaseStart,
+          leaseEnd: unit.leaseEnd,
           tenantName: unit.tenantName || guestInput.trim() || (operatingMode === "hospitality" ? "Hotel Folio Guest" : "Commercial Tenant"),
         }),
       });

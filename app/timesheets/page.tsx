@@ -118,25 +118,38 @@ export default function TimesheetPage() {
     };
 
     useEffect(() => {
-        if (!activeBranch?.id && !userEmail) return;
+        const em = userEmail || (typeof window !== "undefined" ? localStorage.getItem("user_email") || "" : "");
+        if (!activeBranch?.id && !em) return;
         const params = new URLSearchParams({ domain: "timesheets" });
         if (activeBranch?.id) params.set("company_id", activeBranch.id);
-        if (userEmail) params.set("email", userEmail);
+        if (em) params.set("email", em);
         fetch(`/api/industry-ops?${params.toString()}`, { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
                 if (d && Array.isArray(d.items) && d.items.length > 0) setTimesheets(d.items);
             })
             .catch(() => {});
+        const pParams = new URLSearchParams({ domain: "projects_list" });
+        if (activeBranch?.id) pParams.set("company_id", activeBranch.id);
+        if (em) pParams.set("email", em);
+        fetch(`/api/industry-ops?${pParams.toString()}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && Array.isArray(d.items) && d.items.length > 0) {
+                    setProjects(d.items.map((p: any) => ({ id: p.id || p.name, name: p.name || p.title })));
+                }
+            })
+            .catch(() => {});
     }, [activeBranch?.id, userEmail]);
 
     const persistTimesheets = (next: Timesheet[]) => {
         setTimesheets(next);
-        if (activeBranch?.id || userEmail) {
+        const em = userEmail || (typeof window !== "undefined" ? localStorage.getItem("user_email") || "" : "");
+        if (activeBranch?.id || em) {
             fetch("/api/industry-ops", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ domain: "timesheets", company_id: activeBranch?.id, email: userEmail, records: next }),
+                body: JSON.stringify({ domain: "timesheets", company_id: activeBranch?.id, email: em, records: next }),
             }).catch(() => {});
         }
     };
@@ -233,7 +246,7 @@ export default function TimesheetPage() {
             status: "submitted"
         };
 
-        setTimesheets([newLog, ...timesheets]);
+        persistTimesheets([newLog, ...timesheets]);
         // Reset timer start point
         const now = Date.now();
         localStorage.setItem("beraxis_user_session_start", now.toString());

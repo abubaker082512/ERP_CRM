@@ -591,7 +591,7 @@ export default function TeamManagementPage() {
             <div className="flex items-center space-x-3 mb-2">
               <span className="px-3 py-1 text-xs font-semibold uppercase tracking-wider rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 flex items-center gap-1.5">
                 <Crown className="w-3.5 h-3.5 text-amber-400" />
-                Custom Enterprise Plan ($37.40 / mo)
+                {quota.planName || "Active Workspace Plan"}
               </span>
               <span className="text-xs text-slate-400">Master Organization Workspace</span>
             </div>
@@ -653,7 +653,7 @@ export default function TeamManagementPage() {
               {quota.companies.length} / {quota.maxCompanies} Companies
             </div>
             <p className="text-xs text-slate-400 mb-4">
-              <strong>3 Companies Included</strong> in the $37.40 Custom Enterprise plan with shared team access.
+              <strong>{quota.maxCompanies} {quota.maxCompanies === 1 ? "Company" : "Companies"} Included</strong> in your {quota.planName || "active"} plan with shared team access.
             </p>
             <div className="flex items-center justify-between text-xs pt-3 border-t border-slate-800">
               <span className="text-slate-400">Available capacity:</span>
@@ -1183,7 +1183,7 @@ export default function TeamManagementPage() {
                   Multi-Company Entities ({quota.companies.length} of {quota.maxCompanies} Included)
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Your $37.40 Custom Enterprise plan includes 3 distinct companies under one unified login.
+                  Your {quota.planName || "active"} plan includes {quota.maxCompanies} {quota.maxCompanies === 1 ? "company" : "companies"} under one unified login.
                 </p>
               </div>
 

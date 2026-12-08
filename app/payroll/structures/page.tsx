@@ -1,7 +1,7 @@
 "use client";
-import { fetchAPI } from '@/lib/api';
 
 import PayrollHeader from '@/components/payroll/PayrollHeader';
+import { useBranchContext } from '@/lib/branchContext';
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -15,6 +15,8 @@ type SalaryStructure = {
 };
 
 export default function SalaryStructuresPage() {
+  const { activeBranch, getEntityStorageKey } = useBranchContext();
+  const companyId = activeBranch?.id || 'default';
   const [structures, setStructures] = useState<SalaryStructure[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -24,35 +26,54 @@ export default function SalaryStructuresPage() {
   const [currency, setCurrency] = useState('USD');
 
   useEffect(() => {
-    fetchAPI("/payroll/salary_structures")
-      .then((r) => r.ok ? r.json() : [])
-      .then(setStructures)
+    const email = typeof window !== 'undefined' ? (localStorage.getItem('user_email') || '') : '';
+    try {
+      const cached = localStorage.getItem(getEntityStorageKey('salary_structures'));
+      if (cached) setStructures(JSON.parse(cached));
+    } catch {}
+    if (!companyId) return;
+    fetch(`/api/industry-ops?domain=salary_structures&company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(email)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.items) && d.items.length > 0) {
+          setStructures(d.items);
+          try { localStorage.setItem(getEntityStorageKey('salary_structures'), JSON.stringify(d.items)); } catch {}
+        }
+      })
       .catch(console.error);
-  }, []);
+  }, [companyId, getEntityStorageKey]);
 
   const createStructure = async () => {
-    const payload = {
-      name: newName,
+    if (!newName.trim()) return;
+    const created: SalaryStructure = {
+      id: `STR-${Date.now()}`,
+      name: newName.trim(),
       base_salary: parseFloat(baseSalary) || 0,
       allowances: parseFloat(allowances) || 0,
       deductions: parseFloat(deductions) || 0,
       currency,
     };
-    const res = await fetchAPI("/payroll/salary_structures", {
+    const next = [...structures, created];
+    setStructures(next);
+    try { localStorage.setItem(getEntityStorageKey('salary_structures'), JSON.stringify(next)); } catch {}
+    const email = typeof window !== 'undefined' ? (localStorage.getItem('user_email') || '') : '';
+    await fetch('/api/industry-ops', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const created = await res.json();
-      setStructures([...structures, created]);
-      setModalOpen(false);
-      setNewName('');
-      setBaseSalary('');
-      setAllowances('');
-      setDeductions('');
-      setCurrency('USD');
-    }
+      body: JSON.stringify({
+        domain: 'salary_structures',
+        action: 'save_collection',
+        company_id: companyId,
+        owner_email: email,
+        items: next,
+      }),
+    }).catch(() => {});
+    setModalOpen(false);
+    setNewName('');
+    setBaseSalary('');
+    setAllowances('');
+    setDeductions('');
+    setCurrency('USD');
   };
 
   return (

@@ -180,6 +180,7 @@ export default function AutomotiveWorkshopPage() {
   };
 
   const handleCompleteAndInvoiceJob = async (job: JobCard) => {
+    if (job.status === "invoiced") return;
     try {
       const res = await fetch("/api/industry-ops", {
         method: "POST",
@@ -199,8 +200,13 @@ export default function AutomotiveWorkshopPage() {
         }),
       });
       const data = await res.json();
-      handleAdvanceStatus(job.id, "invoiced");
-      if (data.success) {
+      const updated = jobCards.map(j => (j.id === job.id ? { ...j, status: "invoiced" as JobCardStatus } : j));
+      setJobCards(updated);
+      if (selectedJob && selectedJob.id === job.id) {
+        setSelectedJob({ ...selectedJob, status: "invoiced" });
+      }
+      try { localStorage.setItem(getEntityStorageKey("automotive_jobs"), JSON.stringify(updated)); } catch {}
+      if (data.success && !data.alreadyInvoiced) {
         setToastMsg(`Invoiced Job Card ${job.id} ($${(job.partsTotal + job.laborTotal).toFixed(2)}) → Synced to Sales & Accounting!`);
         setTimeout(() => setToastMsg(""), 5000);
       }
@@ -446,10 +452,17 @@ export default function AutomotiveWorkshopPage() {
                   <span className="font-bold uppercase tracking-wider text-gray-400 text-[10px]">Advance Job Card Workflow:</span>
                   <button
                     type="button"
+                    disabled={selectedJob.status === "invoiced"}
                     onClick={() => handleCompleteAndInvoiceJob(selectedJob)}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md cursor-pointer"
+                    className={`px-3.5 py-1.5 rounded-xl text-white text-xs font-bold shadow-md ${
+                      selectedJob.status === "invoiced"
+                        ? "bg-emerald-900/50 text-emerald-300 cursor-not-allowed"
+                        : "bg-emerald-600 hover:bg-emerald-500 cursor-pointer"
+                    }`}
                   >
-                    ✓ Complete Job &amp; Post Invoice (${(selectedJob.partsTotal + selectedJob.laborTotal).toFixed(2)})
+                    {selectedJob.status === "invoiced"
+                      ? `✓ Invoiced ($${(selectedJob.partsTotal + selectedJob.laborTotal).toFixed(2)})`
+                      : `✓ Complete Job & Post Invoice ($${(selectedJob.partsTotal + selectedJob.laborTotal).toFixed(2)})`}
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2">

@@ -302,91 +302,52 @@ export default function DashboardPage() {
     const fetchDashboardData = async () => {
         setSyncing(true);
         try {
-            // Fetch auth/me to sync latest tenant & role info
-            const meRes = await fetchAPI('/auth/me');
-            if (meRes.ok) {
-                const meData = await meRes.json();
-                setUserData(meData);
-                const SUPER_ADMIN_EMAILS = ['admin@beraxis.online', 'admin2@erp-crm.com'];
-                const isSuper = SUPER_ADMIN_EMAILS.includes(meData.email);
-                setIsAdmin(isSuper);
+            // Hydrate live KPIs directly from Next.js cluster routes (fast, zero cold-start)
+            const cid = activeBranch?.id || (typeof window !== "undefined" ? localStorage.getItem("active_branch_id") || "default" : "default");
+            const em = userEmail || (typeof window !== "undefined" ? localStorage.getItem("user_email") || "" : "");
+            const qs = `company_id=${encodeURIComponent(cid)}&email=${encodeURIComponent(em)}`;
+            const [accRes, crmRes, invRes] = await Promise.all([
+                fetch(`/api/accounting?${qs}`, { cache: "no-store" }).catch(() => null),
+                fetch(`/api/crm/leads?${qs}`, { cache: "no-store" }).catch(() => null),
+                fetch(`/api/inventory?${qs}`, { cache: "no-store" }).catch(() => null),
+            ]);
+            const acc = accRes && accRes.ok ? await accRes.json().catch(() => ({})) : {};
+            const crm = crmRes && crmRes.ok ? await crmRes.json().catch(() => ({})) : {};
+            const inv = invRes && invRes.ok ? await invRes.json().catch(() => ({})) : {};
 
-                if (meData.tenant?.trial_ends_at) {
-                    const ends = new Date(meData.tenant.trial_ends_at);
-                    const diffDays = Math.ceil((ends.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-                    setTrialDays(diffDays > 0 ? diffDays : 0);
-                }
+            const invoices: any[] = Array.isArray(acc.invoices) ? acc.invoices : [];
+            const leads: any[] = Array.isArray(crm.leads) ? crm.leads : [];
+            const products: any[] = Array.isArray(inv.products) ? inv.products : [];
 
-                try {
-                    const meta = JSON.parse(meData.tenant?.stripe_customer_id || '{}');
-                    if (meData.tenant?.subscription_status === 'active') {
-                        if (meta?.plan === 'One App Free' && !isSuper) {
-                            setIsFreePlan(true);
-                        } else {
-                            setIsPaidUser(true);
-                        }
-                    } else if (!isSuper) {
-                        setIsFreePlan(true);
-                    }
-                } catch {}
-            }
+            const totalRev = Number(acc.summary?.totalRevenue ?? invoices.reduce((s, i) => s + (Number(i.amount ?? i.amount_total) || 0), 0));
+            const pipelineVal = leads.reduce((s, l) => s + (Number(l.expected_revenue) || 0), 0);
+            const wonDeals = leads.filter((l) => String(l.status || "").toLowerCase() === "won").length;
 
-            // Fetch tenant's isolated dashboard summary
-            const res = await fetchAPI('/dashboard/summary');
-            if (res.ok) {
-                const data = await res.json();
-                setSummary(data);
-            } else {
-                // Return clean zero-state for new tenant
-                setSummary({
-                    kpis: {
-                        quotations: 0,
-                        orders: 0,
-                        revenue: 0,
-                        avg_order: 0,
-                        pipeline_value: 0,
-                        won_deals: 0,
-                        pending_moves: 0,
-                        total_contacts: 0,
-                        invoices_count: 0,
-                    },
-                    chart_data: [],
-                    pipeline_stages: [
-                        { stage: 'New Leads', count: 0, value: 0 },
-                        { stage: 'Qualified', count: 0, value: 0 },
-                        { stage: 'Proposition', count: 0, value: 0 },
-                        { stage: 'Won Deals', count: 0, value: 0 },
-                    ],
-                    recent_orders: [],
-                    recent_leads: [],
-                    recent_activities: [],
-                });
-            }
-        } catch (err) {
-            console.warn('Backend sync notice: using tenant zero-state', err);
             setSummary({
                 kpis: {
-                    quotations: 0,
-                    orders: 0,
-                    revenue: 0,
-                    avg_order: 0,
-                    pipeline_value: 0,
-                    won_deals: 0,
-                    pending_moves: 0,
-                    total_contacts: 0,
-                    invoices_count: 0,
+                    quotations: invoices.length,
+                    orders: invoices.length,
+                    revenue: totalRev,
+                    avg_order: invoices.length > 0 ? totalRev / invoices.length : 0,
+                    pipeline_value: pipelineVal,
+                    won_deals: wonDeals,
+                    pending_moves: products.filter((p) => Number(p.stock ?? p.quantity ?? 0) <= 5).length,
+                    total_contacts: leads.length,
+                    invoices_count: invoices.length,
                 },
                 chart_data: [],
                 pipeline_stages: [
-                    { stage: 'New Leads', count: 0, value: 0 },
-                    { stage: 'Qualified', count: 0, value: 0 },
-                    { stage: 'Proposition', count: 0, value: 0 },
-                    { stage: 'Won Deals', count: 0, value: 0 },
+                    { stage: 'New Leads', count: leads.filter((l) => (l.status || 'New') === 'New').length, value: 0 },
+                    { stage: 'Qualified', count: leads.filter((l) => l.status === 'Qualified').length, value: 0 },
+                    { stage: 'Proposition', count: leads.filter((l) => l.status === 'Proposition').length, value: 0 },
+                    { stage: 'Won Deals', count: wonDeals, value: 0 },
                 ],
-                recent_orders: [],
-                recent_leads: [],
+                recent_orders: invoices.slice(0, 5),
+                recent_leads: leads.slice(0, 5),
                 recent_activities: [],
             });
+        } catch (err) {
+            console.warn('Dashboard cluster hydration notice:', err);
         } finally {
             setLoading(false);
             setSyncing(false);
@@ -994,7 +955,7 @@ export default function DashboardPage() {
                     </Link>
 
                     <Link
-                        href="/todo"
+                        href="/tasks"
                         className="bg-[#0F172A]/70 hover:bg-purple-900/30 border border-white/5 hover:border-purple-500/30 rounded-2xl p-3.5 flex flex-col items-center justify-center text-center gap-2 transition-all group backdrop-blur-md shadow-lg"
                     >
                         <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-400 group-hover:scale-110 transition-transform">

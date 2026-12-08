@@ -195,7 +195,7 @@ export default function ShareBookingCalendarModal({ isOpen, onClose }: ShareBook
         <form onSubmit={handleSave} className="space-y-3.5 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-gray-300 font-semibold mb-1">Company / Software House Name</label>
+              <label className="block text-gray-300 font-semibold mb-1">Company / Organization / Club Name</label>
               <input
                 type="text"
                 required

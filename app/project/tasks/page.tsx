@@ -2,7 +2,8 @@
 
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import ViewSwitcher, { ViewType } from "@/components/shared/ViewSwitcher";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useBranchContext } from "@/lib/branchContext";
 import {
     FolderKanban,
     CheckSquare,
@@ -186,10 +187,53 @@ const INITIAL_TASKS: Task[] = [
 ];
 
 export default function ProjectTasksPage() {
+    const { activeBranch, getEntityStorageKey } = useBranchContext();
+    const companyId = activeBranch?.id || "default";
     const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
     const [companyMembers, setCompanyMembers] = useState<CompanyMember[]>(INITIAL_COMPANY_MEMBERS);
     const [currentView, setCurrentView] = useState<ViewType>("kanban");
     const [isAdminMode, setIsAdminMode] = useState(true);
+
+    useEffect(() => {
+        const key = getEntityStorageKey("project_tasks");
+        try {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) setTasks(parsed);
+            }
+        } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (!activeBranch?.id && !email) return;
+        fetch(`/api/industry-ops?domain=project_tasks&company_id=${encodeURIComponent(activeBranch?.id || "")}&email=${encodeURIComponent(email)}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && Array.isArray(d.items) && d.items.length > 0) {
+                    setTasks(d.items);
+                    try { localStorage.setItem(key, JSON.stringify(d.items)); } catch {}
+                }
+            })
+            .catch(() => {});
+    }, [activeBranch?.id, getEntityStorageKey]);
+
+    const persistTasks = (next: Task[]) => {
+        setTasks(next);
+        try { localStorage.setItem(getEntityStorageKey("project_tasks"), JSON.stringify(next)); } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (activeBranch?.id || email) {
+            fetch("/api/industry-ops", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    action: "save_collection",
+                    domain: "project_tasks",
+                    company_id: activeBranch?.id || companyId,
+                    email,
+                    items: next,
+                }),
+            }).catch(() => {});
+        }
+    };
 
     // Create Task Modal
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -247,7 +291,7 @@ export default function ProjectTasksPage() {
             notes: "Created via Beraxis Project Hub."
         };
 
-        setTasks([newTask, ...tasks]);
+        persistTasks([newTask, ...tasks]);
         showToast(`🎉 Task "${newTask.title}" created and assigned to ${newAssignee}!`);
         setShowCreateModal(false);
         setNewTitle("");
@@ -256,7 +300,7 @@ export default function ProjectTasksPage() {
 
     const toggleTaskStatus = (id: string, e?: React.MouseEvent) => {
         if (e) e.stopPropagation();
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === id) {
                 const nextStatus: Record<string, "todo" | "in_progress" | "review" | "done"> = {
                     todo: "in_progress",
@@ -273,7 +317,7 @@ export default function ProjectTasksPage() {
     };
 
     const toggleChecklistItem = (taskId: string, checkId: string) => {
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const updatedChecklist = t.checklist.map(item =>
                     item.id === checkId ? { ...item, completed: !item.completed } : item
@@ -298,7 +342,7 @@ export default function ProjectTasksPage() {
 
     const addChecklistItem = (taskId: string) => {
         if (!newChecklistText.trim()) return;
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const updatedChecklist = [
                     ...t.checklist,
@@ -316,7 +360,7 @@ export default function ProjectTasksPage() {
     };
 
     const deleteChecklistItem = (taskId: string, checkId: string) => {
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const updatedChecklist = t.checklist.filter(i => i.id !== checkId);
                 const doneCount = updatedChecklist.filter(i => i.completed).length;
@@ -330,7 +374,7 @@ export default function ProjectTasksPage() {
     };
 
     const updateTaskProgressDirectly = (taskId: string, progressVal: number) => {
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const status: "todo" | "in_progress" | "review" | "done" =
                     progressVal === 100 ? "done" : progressVal > 75 ? "review" : progressVal > 0 ? "in_progress" : "todo";
@@ -343,7 +387,7 @@ export default function ProjectTasksPage() {
     };
 
     const updateTaskStatusDirectly = (taskId: string, newStatusVal: "todo" | "in_progress" | "review" | "done") => {
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const progressVal = newStatusVal === "done" ? 100 : newStatusVal === "review" ? 80 : newStatusVal === "in_progress" ? 50 : 0;
                 const updated = { ...t, status: newStatusVal, progress: progressVal, adminOverride: true };
@@ -355,7 +399,7 @@ export default function ProjectTasksPage() {
     };
 
     const updateTaskAssignee = (taskId: string, newAssigneeName: string) => {
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const updated = { ...t, assignee: newAssigneeName, adminOverride: true };
                 setSelectedTask(updated);
@@ -366,7 +410,7 @@ export default function ProjectTasksPage() {
     };
 
     const updateTaskNotes = (taskId: string, notesText: string) => {
-        setTasks(tasks.map(t => {
+        persistTasks(tasks.map(t => {
             if (t.id === taskId) {
                 const updated = { ...t, notes: notesText };
                 setSelectedTask(updated);

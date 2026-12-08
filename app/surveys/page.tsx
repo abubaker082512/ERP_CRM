@@ -1,7 +1,7 @@
 "use client";
 
-import { fetchAPI } from "@/lib/api";
 import { useState, useEffect } from "react";
+import { useBranchContext } from "@/lib/branchContext";
 import AppHeader from "@/components/layout/AppHeader";
 import {
     PenTool,
@@ -139,9 +139,46 @@ const INITIAL_SURVEYS: Survey[] = [
 ];
 
 export default function SurveysPage() {
+    const { activeBranch, getEntityStorageKey } = useBranchContext();
+    const companyId = activeBranch?.id || "default";
     const [surveys, setSurveys] = useState<Survey[]>(INITIAL_SURVEYS);
     const [loading, setLoading] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState<string>("all");
+
+    useEffect(() => {
+        const key = getEntityStorageKey("surveys");
+        try {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) setSurveys(parsed);
+            }
+        } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (!activeBranch?.id && !email) return;
+        fetch(`/api/industry-ops?domain=surveys&company_id=${encodeURIComponent(activeBranch?.id || "")}&email=${encodeURIComponent(email)}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d && Array.isArray(d.items) && d.items.length > 0) {
+                    setSurveys(d.items);
+                    try { localStorage.setItem(key, JSON.stringify(d.items)); } catch {}
+                }
+            })
+            .catch(() => {});
+    }, [activeBranch?.id, getEntityStorageKey]);
+
+    const persistSurveys = (next: Survey[]) => {
+        setSurveys(next);
+        try { localStorage.setItem(getEntityStorageKey("surveys"), JSON.stringify(next)); } catch {}
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (activeBranch?.id || email) {
+            fetch("/api/industry-ops", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "save_collection", domain: "surveys", company_id: activeBranch?.id || companyId, email, items: next }),
+            }).catch(() => {});
+        }
+    };
 
     // Create / Builder Modal State
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -214,7 +251,7 @@ export default function SurveysPage() {
             created_at: new Date().toISOString().slice(0, 10)
         };
 
-        setSurveys([newSurvey, ...surveys]);
+        persistSurveys([newSurvey, ...surveys]);
         setIsCreateModalOpen(false);
         setBuilderTitle("");
         setBuilderDesc("");

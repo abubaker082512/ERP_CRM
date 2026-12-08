@@ -1,13 +1,16 @@
 "use client";
-import { fetchAPI } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import AppHeader from "@/components/layout/AppHeader";
-import { ArrowLeft, UserCheck, Clock, LogIn, LogOut, Search, User } from "lucide-react";
+import { useBranchContext } from "@/lib/branchContext";
+import { ArrowLeft, UserCheck, Clock, LogIn, LogOut, Search } from "lucide-react";
 
 type Employee = {
     id: string;
+    empCode?: string;
+    biometricId?: string;
     name: string;
+    email?: string;
+    department?: string;
     job_title?: string;
     image_url?: string;
 };
@@ -20,6 +23,9 @@ type Attendance = {
 
 export default function AttendanceKioskPage() {
     const router = useRouter();
+    const { activeBranch } = useBranchContext();
+    const companyId = activeBranch?.id || "";
+    const [ownerEmail, setOwnerEmail] = useState("");
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
@@ -29,13 +35,57 @@ export default function AttendanceKioskPage() {
     const [feedback, setFeedback] = useState<string | null>(null);
 
     useEffect(() => {
-        fetchEmployees();
+        const em = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        setOwnerEmail(em);
     }, []);
 
+    useEffect(() => {
+        if (!companyId && !ownerEmail) return;
+        fetchEmployees();
+    }, [companyId, ownerEmail]);
+
     const fetchEmployees = async () => {
+        setLoading(true);
         try {
-            const res = await fetchAPI("/hr/employees");
-            if (res.ok) setEmployees(await res.json());
+            const qs = `company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(ownerEmail)}`;
+            const [hrRes, teamRes] = await Promise.all([
+                fetch(`/api/hr?${qs}`, { cache: "no-store" }),
+                fetch(`/api/team?${qs}`, { cache: "no-store" }),
+            ]);
+            const hrData = hrRes.ok ? await hrRes.json() : {};
+            const teamData = teamRes.ok ? await teamRes.json() : {};
+            const hrList: Employee[] = Array.isArray(hrData.employees)
+                ? hrData.employees.map((e: any) => ({
+                    id: e.id || e.empCode,
+                    empCode: e.empCode || e.id,
+                    biometricId: e.biometricId || e.empCode || e.id,
+                    name: e.name,
+                    email: e.email,
+                    department: e.department,
+                    job_title: e.role || e.job_title || "Staff",
+                }))
+                : [];
+            const teamList: Employee[] = Array.isArray(teamData.members)
+                ? teamData.members.map((m: any) => ({
+                    id: m.id || m.email,
+                    empCode: m.empCode || m.id || m.email,
+                    biometricId: m.empCode || m.id,
+                    name: m.name || m.email?.split("@")[0] || "Team Member",
+                    email: m.email,
+                    department: m.department || "Operations",
+                    job_title: m.role || "Team Member",
+                }))
+                : [];
+            const merged = [...hrList];
+            const seen = new Set(hrList.map((e) => (e.email || e.name).toLowerCase()));
+            for (const t of teamList) {
+                const key = (t.email || t.name).toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    merged.push(t);
+                }
+            }
+            setEmployees(merged);
         } catch (e) {
             console.error("Failed to fetch employees", e);
         } finally {
@@ -47,12 +97,24 @@ export default function AttendanceKioskPage() {
         setSelectedEmployee(emp);
         setProcessing(true);
         try {
-            // Check if they are currently checked in
-            const res = await fetchAPI(`/attendance/attendances?employee_id=${emp.id}`);
+            const qs = `company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(ownerEmail)}`;
+            const res = await fetch(`/api/attendances?${qs}`, { cache: "no-store" });
             if (res.ok) {
-                const logs = await res.json();
-                if (Array.isArray(logs) && logs.length > 0 && !logs[0].check_out) {
-                    setEmployeeAttendance(logs[0]);
+                const data = await res.json();
+                const logs = Array.isArray(data.logs) ? data.logs : [];
+                const openLog = logs.find(
+                    (l: any) =>
+                        !l.punchOutIso &&
+                        (l.empCode === emp.empCode ||
+                            l.empCode === emp.id ||
+                            (l.employeeName || "").toLowerCase() === emp.name.toLowerCase())
+                );
+                if (openLog) {
+                    setEmployeeAttendance({
+                        id: openLog.id,
+                        check_in: openLog.punchInIso,
+                        check_out: openLog.punchOutIso,
+                    });
                 } else {
                     setEmployeeAttendance(null);
                 }
@@ -69,14 +131,27 @@ export default function AttendanceKioskPage() {
         setProcessing(true);
         try {
             if (!employeeAttendance) {
-                // Perform Check In
-                const res = await fetchAPI("/attendance/attendances", {
+                const res = await fetch("/api/attendances", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        employee_id: selectedEmployee.id,
-                        check_in: new Date().toISOString()
-                    })
+                        action: "sync_punches",
+                        company_id: companyId,
+                        owner_email: ownerEmail,
+                        punches: [
+                            {
+                                empCode: selectedEmployee.empCode || selectedEmployee.id,
+                                biometricId: selectedEmployee.biometricId || selectedEmployee.empCode || selectedEmployee.id,
+                                employeeName: selectedEmployee.name,
+                                employeeEmail: selectedEmployee.email,
+                                officeName: activeBranch?.name || "Main Center",
+                                department: selectedEmployee.department || "Operations",
+                                punchInIso: new Date().toISOString(),
+                                punchOutIso: null,
+                                source: "kiosk",
+                            },
+                        ],
+                    }),
                 });
                 if (res.ok) {
                     setFeedback(`✅ Checked in successfully! Welcome, ${selectedEmployee.name}.`);
@@ -84,12 +159,20 @@ export default function AttendanceKioskPage() {
                         setSelectedEmployee(null);
                         setEmployeeAttendance(null);
                         setFeedback(null);
-                    }, 3000);
+                    }, 2000);
                 }
             } else {
-                // Perform Check Out
-                const res = await fetchAPI(`/attendance/attendances/${employeeAttendance.id}/checkout`, {
-                    method: "PUT"
+                const res = await fetch("/api/attendances", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        action: "kiosk_checkout",
+                        company_id: companyId,
+                        owner_email: ownerEmail,
+                        logId: employeeAttendance.id,
+                        empCode: selectedEmployee.empCode || selectedEmployee.id,
+                        punchOutIso: new Date().toISOString(),
+                    }),
                 });
                 if (res.ok) {
                     setFeedback(`👋 Checked out successfully! Goodbye, ${selectedEmployee.name}.`);
@@ -97,7 +180,7 @@ export default function AttendanceKioskPage() {
                         setSelectedEmployee(null);
                         setEmployeeAttendance(null);
                         setFeedback(null);
-                    }, 3000);
+                    }, 2000);
                 }
             }
         } catch (e) {
@@ -123,8 +206,8 @@ export default function AttendanceKioskPage() {
                     </button>
                     <span className="font-bold text-lg text-white tracking-wide">Kiosk Mode Attendance Launcher</span>
                 </div>
-                <div className="text-sm font-semibold text-gray-500 uppercase tracking-widest bg-white/5 px-3 py-1 rounded">
-                    Galaxy Workspace
+                <div className="text-sm font-semibold text-gray-400 uppercase tracking-widest bg-white/5 px-3 py-1 rounded">
+                    {activeBranch?.name || "Workspace"}
                 </div>
             </div>
 

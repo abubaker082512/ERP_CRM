@@ -777,6 +777,7 @@ export default function CallCenterPage() {
   };
 
   const handleRemoveDnc = async (id: string) => {
+    const removedEntry = dncList.find((d) => d.id === id);
     const res = await fetch("/api/call-center", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -785,6 +786,19 @@ export default function CallCenterPage() {
     if (res.ok) {
       const d = await res.json();
       setDncList(d.dncList || []);
+      if (removedEntry) {
+        const norm = normalizeDigits(removedEntry.phone || removedEntry.normalizedPhone || "");
+        if (norm) {
+          persistLeads(
+            leads.map((l) =>
+              l.disposition === "DNC" && normalizeDigits(l.phone) === norm
+                ? { ...l, disposition: "New" as LeadDisposition }
+                : l
+            )
+          );
+        }
+      }
+      showToast("Removed number from DNC Shield & unlocked matching leads.");
     }
   };
 
@@ -2677,6 +2691,35 @@ export default function CallCenterPage() {
               />
             </label>
           </div>
+          {restrictAccess && (
+            <div className="p-4 rounded-2xl bg-white/5 border border-white/15 space-y-3">
+              <div className="text-xs font-bold text-white">Allowed Agents Whitelist ({allowedEmails.length})</div>
+              <div className="flex flex-wrap gap-2">
+                {teamUsers.map((m: any) => {
+                  const em = (m.email || "").toLowerCase();
+                  if (!em) return null;
+                  const checked = allowedEmails.includes(em);
+                  return (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => {
+                        const next = checked ? allowedEmails.filter((x) => x !== em) : [...allowedEmails, em];
+                        persistAccess(restrictAccess, agentOnlyAssigned, next);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition ${
+                        checked
+                          ? "bg-emerald-600/25 border-emerald-500/40 text-emerald-200"
+                          : "bg-black/30 border-white/10 text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      {checked ? "✓ " : ""}{m.name || em}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

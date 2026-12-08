@@ -302,6 +302,33 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 2b. Kiosk Check-Out (updates existing open attendance log with punchOutIso & workedHours)
+    if (action === "kiosk_checkout") {
+      const existingLogs = await readClusterCollection<BiometricAttendanceLog[]>(clusterId, "attendance_logs", []);
+      const logId = String(body.logId || "");
+      const empCode = String(body.empCode || "");
+      const punchOutIso = String(body.punchOutIso || nowIso);
+
+      let updatedLog: BiometricAttendanceLog | null = null;
+      const updatedLogs = existingLogs.map((l) => {
+        const matches = (logId && l.id === logId) || (!logId && empCode && l.empCode === empCode && !l.punchOutIso);
+        if (!matches) return l;
+        const shiftCfg = shifts.find((s) => s.name.toLowerCase() === (l.shiftName || "").toLowerCase()) || shifts[0];
+        const evalRes = evaluatePunchAgainstShift(l.punchInIso, punchOutIso, shiftCfg);
+        updatedLog = {
+          ...l,
+          punchOutIso,
+          workedHours: evalRes.workedHours,
+          extraHoursLogged: evalRes.extraHoursLogged,
+          status: evalRes.status === "half_day" ? "half_day" : l.status,
+        };
+        return updatedLog;
+      });
+
+      await writeClusterCollection(clusterId, "attendance_logs", updatedLogs, { ownerEmail: email });
+      return NextResponse.json({ success: true, log: updatedLog, logs: updatedLogs });
+    }
+
     // 3. Attendance Correction Request -> HR Approval (Audited even after cycle close)
     if (action === "request_correction" || action === "approve_correction") {
       const corrections = await readClusterCollection<any[]>(clusterId, "attendance_corrections", []);

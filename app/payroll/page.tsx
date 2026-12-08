@@ -1038,11 +1038,16 @@ export default function PayrollPage() {
                           onClick={async () => {
                             let email = "";
                             try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
-                            await fetch("/api/payroll", {
+                            const payRes = await fetch("/api/payroll", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({ action: "pay_batch_or_partial", company_id: activeBranch?.id || "CMP-001", email, runId: run.id }),
-                            }).catch(() => {});
+                            }).catch(() => null);
+                            if (payRes && payRes.ok) {
+                              const pd = await payRes.json().catch(() => ({}));
+                              if (Array.isArray(pd.runs)) setRuns(pd.runs);
+                            }
+                            setRuns((prev) => prev.map((x) => (x.id === run.id ? { ...x, status: "disbursed", workflowStage: "disbursed" } : x)));
                             handleDisburseBatch(run.id);
                           }}
                           className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
@@ -1372,9 +1377,38 @@ export default function PayrollPage() {
                         <div className="font-bold text-white">{ln.employeeName} • {ln.type}</div>
                         <div className="text-[10px] text-gray-400">Principal: ${ln.principal.toLocaleString()} • EMI: ${ln.monthlyInstallment}/cycle</div>
                       </div>
-                      <div className="text-right">
+                      <div className="text-right flex flex-col items-end gap-1">
                         <div className="font-bold text-amber-400">Bal: ${ln.remainingBalance.toLocaleString()}</div>
-                        <div className="text-[10px] text-emerald-400">{ln.status}</div>
+                        <div className="text-[10px] text-emerald-400 uppercase font-bold">{ln.status}</div>
+                        {String(ln.status) !== "disbursed" && String(ln.status) !== "Paid Off" && !(ln as any).disbursed && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              let email = "";
+                              try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                              const r = await fetch("/api/payroll", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "approve_disburse_loan",
+                                  company_id: activeBranch?.id || "CMP-001",
+                                  email,
+                                  id: ln.id,
+                                  markDisbursed: true,
+                                }),
+                              }).catch(() => null);
+                              if (r && r.ok) {
+                                const d = await r.json().catch(() => ({}));
+                                if (Array.isArray(d.loans)) setLoans(d.loans);
+                              }
+                              setLoans((prev) => prev.map((x) => (x.id === ln.id ? ({ ...x, status: "Active", disbursed: true } as any) : x)));
+                              showToast(`Approved & disbursed ${ln.type} for ${ln.employeeName}!`);
+                            }}
+                            className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            Approve &amp; Disburse
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))
@@ -1583,6 +1617,24 @@ export default function PayrollPage() {
                 <p className="text-xs text-gray-500">Official Itemized Payslip • {selectedPayslipPreview.period || selectedPayslipPreview.payment_date}</p>
               </div>
               <div className="flex items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const html = `<html><body style="font-family:sans-serif;padding:24px;"><h2>${companyName}</h2><p>Official Payslip • ${selectedPayslipPreview.period || selectedPayslipPreview.payment_date}</p><hr/><p><strong>Employee:</strong> ${selectedPayslipPreview.employee_name} (${selectedPayslipPreview.emp_code})</p><p><strong>Net Salary:</strong> ${selectedPayslipPreview.net_pay}</p></body></html>`;
+                    const blob = new Blob([html], { type: "text/html" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `payslip_${selectedPayslipPreview.emp_code || "employee"}.html`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download size={13} /> Download
+                </button>
                 <button onClick={() => window.print()} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><Printer size={13} /> Print / PDF</button>
                 <button onClick={() => setSelectedPayslipPreview(null)} className="p-1.5 bg-gray-200 rounded-lg cursor-pointer"><X size={15} /></button>
               </div>

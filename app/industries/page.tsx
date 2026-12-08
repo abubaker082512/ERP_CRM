@@ -166,7 +166,7 @@ export default function IndustriesHubPage() {
           <div className="flex flex-wrap justify-center gap-4">
             <Link
               href="/pricing"
-              className="galaxy-btn-primary !px-8 !py-3.5 text-sm font-bold inline-flex items-center gap-2"
+              className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white text-sm font-bold inline-flex items-center gap-2 shadow-lg shadow-purple-600/30 transition-all"
             >
               <span>Deploy Early Bird Plan ($1/mo)</span>
               <ArrowRight size={15} />

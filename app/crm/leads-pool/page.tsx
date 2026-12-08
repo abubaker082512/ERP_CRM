@@ -81,6 +81,7 @@ import { REAL_VERIFIED_LEADS, filterRealLeads, maskLeadContact } from "@/lib/rea
 const TOTAL_GLOBAL_LEADS_COUNT = REAL_VERIFIED_LEADS.length;
 
 export default function LeadsPoolPage() {
+    const { activeBranch, userEmail } = useBranchContext();
     // Mode Switcher: 'live_scraper' | 'leads_pool'
     const [poolMode, setPoolMode] = useState<"live_scraper" | "leads_pool">("leads_pool");
 
@@ -404,50 +405,50 @@ export default function LeadsPoolPage() {
         setImportSuccessMsg("");
 
         const leadsToImport = sourceList.filter(l => leadIdsToImport.includes(l.id));
+        const companyId = activeBranch?.id || "default";
+        const ownerEmail = userEmail || (typeof window !== "undefined" ? localStorage.getItem("user_email") || "" : "");
 
         try {
-            const res = await fetchAPI("/lead-bank/import", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    lead_ids: leadIdsToImport,
-                    leads: leadsToImport,
-                    target_stage: "New",
-                    estimated_revenue: 35000.0,
-                }),
-            });
-            if (res.ok) {
-                const data = await res.json();
-                if (data.credits_remaining !== undefined) {
-                    setCreditsInfo(prev => ({
-                        ...prev,
-                        remaining: data.credits_remaining,
-                        total: data.total_quota ?? prev.total,
-                        isExhausted: data.credits_remaining <= 0
-                    }));
-                }
-                if (data.error === "INSUFFICIENT_CREDITS") {
-                    setImportSuccessMsg(`⚠️ ${data.message}`);
-                    alert(data.message);
-                    return;
-                }
-                const count = data.imported_count !== undefined ? data.imported_count : leadIdsToImport.length;
-                if (count > 0) {
-                    setImportSuccessMsg(`🎉 ${data.message || `Successfully added ${count} lead(s) to your CRM Tab!`}`);
-                    const updatedAdded = Array.from(new Set([...addedLeadIds, ...leadIdsToImport]));
-                    setAddedLeadIds(updatedAdded);
-                    try {
-                        localStorage.setItem("crm_added_lead_ids", JSON.stringify(updatedAdded));
-                    } catch {}
-                } else {
-                    setImportSuccessMsg(`⚠️ Could not save lead(s) to CRM database. Please try again.`);
-                }
+            let count = 0;
+            for (const lead of leadsToImport) {
+                const res = await fetch("/api/crm/leads", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        company_id: companyId,
+                        owner_email: ownerEmail,
+                        id: `POOL-${lead.id}`,
+                        name: `${lead.contact_name || lead.company_name} — ${lead.company_name}`,
+                        company_name: lead.company_name,
+                        email: lead.email,
+                        phone: lead.phone,
+                        type: "opportunity",
+                        status: "New",
+                        expected_revenue: 35000,
+                        probability: 20,
+                    }),
+                });
+                if (res.ok) count++;
+            }
+
+            if (count > 0) {
+                setCreditsInfo(prev => ({
+                    ...prev,
+                    remaining: Math.max(0, prev.remaining - count),
+                    isExhausted: Math.max(0, prev.remaining - count) <= 0
+                }));
+                setImportSuccessMsg(`🎉 Successfully added ${count} lead(s) to your CRM Pipeline!`);
+                const updatedAdded = Array.from(new Set([...addedLeadIds, ...leadIdsToImport]));
+                setAddedLeadIds(updatedAdded);
+                try {
+                    localStorage.setItem("crm_added_lead_ids", JSON.stringify(updatedAdded));
+                } catch {}
             } else {
-                setImportSuccessMsg(`⚠️ Failed to add lead(s) to CRM (Server response: ${res.status}).`);
+                setImportSuccessMsg(`⚠️ Could not save lead(s) to CRM database. Please try again.`);
             }
         } catch (err: any) {
             console.error("Import error:", err);
-            setImportSuccessMsg(`⚠️ Network error adding lead(s) to CRM. Please check backend connection.`);
+            setImportSuccessMsg(`⚠️ Network error adding lead(s) to CRM.`);
         } finally {
             setSelectedLeadIds([]);
             setImporting(false);

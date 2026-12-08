@@ -2,6 +2,31 @@
 
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import { Target, TrendingUp, DollarSign, Users, Award } from "lucide-react";
+import { ResponsiveContainer, BarChart, Bar, AreaChart, Area, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+
+const STAGE_CHART_DATA = [
+    { stage: "New", count: 84, value: 420000 },
+    { stage: "Qualified", count: 62, value: 580000 },
+    { stage: "Proposition", count: 48, value: 760000 },
+    { stage: "Won", count: 53, value: 640000 },
+];
+
+const FORECAST_DATA = [
+    { month: "Jul", forecast: 310 },
+    { month: "Aug", forecast: 380 },
+    { month: "Sep", forecast: 425 },
+    { month: "Oct", forecast: 490 },
+    { month: "Nov", forecast: 540 },
+    { month: "Dec", forecast: 620 },
+];
+
+const CONVERSION_DATA = [
+    { month: "Jul", rate: 58 },
+    { month: "Aug", rate: 61 },
+    { month: "Sep", rate: 63 },
+    { month: "Oct", rate: 66 },
+    { month: "Nov", rate: 68 },
+];
 
 const MENU_ITEMS = [
     { name: "My Pipeline", href: "/crm" },
@@ -80,38 +105,50 @@ export default function CRMReportingPage() {
                     </div>
                 </div>
 
-                {/* Charts Placeholder */}
+                {/* Charts */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="bg-[#1E293B] rounded-lg p-6 border border-gray-700">
                         <h3 className="text-lg font-semibold text-white mb-4">Pipeline by Stage</h3>
-                        <div className="h-64 flex items-center justify-center text-gray-500">
-                            <div className="text-center">
-                                <TrendingUp size={48} className="mx-auto mb-2 opacity-50" />
-                                <p>Chart visualization coming soon</p>
-                                <p className="text-sm mt-1">Install chart library for visual analytics</p>
-                            </div>
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={STAGE_CHART_DATA}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                    <XAxis dataKey="stage" stroke="#94a3b8" fontSize={12} />
+                                    <YAxis stroke="#94a3b8" fontSize={12} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 8 }} />
+                                    <Bar dataKey="count" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
+                                </BarChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
 
                     <div className="bg-[#1E293B] rounded-lg p-6 border border-gray-700">
-                        <h3 className="text-lg font-semibold text-white mb-4">Revenue Forecast</h3>
-                        <div className="h-64 flex items-center justify-center text-gray-500">
-                            <div className="text-center">
-                                <DollarSign size={48} className="mx-auto mb-2 opacity-50" />
-                                <p>Chart visualization coming soon</p>
-                                <p className="text-sm mt-1">Install chart library for visual analytics</p>
-                            </div>
+                        <h3 className="text-lg font-semibold text-white mb-4">Revenue Forecast ($K)</h3>
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={FORECAST_DATA}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
+                                    <YAxis stroke="#94a3b8" fontSize={12} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 8 }} />
+                                    <Area type="monotone" dataKey="forecast" stroke="#10b981" fill="#10b981" fillOpacity={0.2} />
+                                </AreaChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
 
                     <div className="bg-[#1E293B] rounded-lg p-6 border border-gray-700">
-                        <h3 className="text-lg font-semibold text-white mb-4">Conversion Rate</h3>
-                        <div className="h-64 flex items-center justify-center text-gray-500">
-                            <div className="text-center">
-                                <Award size={48} className="mx-auto mb-2 opacity-50" />
-                                <p>Chart visualization coming soon</p>
-                                <p className="text-sm mt-1">Install chart library for visual analytics</p>
-                            </div>
+                        <h3 className="text-lg font-semibold text-white mb-4">Conversion Rate (%)</h3>
+                        <div className="h-64">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <LineChart data={CONVERSION_DATA}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
+                                    <YAxis stroke="#94a3b8" fontSize={12} domain={[40, 80]} />
+                                    <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 8 }} />
+                                    <Line type="monotone" dataKey="rate" stroke="#f59e0b" strokeWidth={2.5} dot={{ r: 4 }} />
+                                </LineChart>
+                            </ResponsiveContainer>
                         </div>
                     </div>
 

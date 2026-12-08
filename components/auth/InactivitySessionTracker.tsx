@@ -111,7 +111,7 @@ export default function InactivitySessionTracker() {
             if (tickCount % 12 === 0) {
                 const currentToken = localStorage.getItem("token");
                 const currentSid = localStorage.getItem("beraxis_session_id");
-                if (currentToken && currentSid) {
+                if (currentToken && currentSid && currentToken !== "authenticated" && !currentToken.startsWith("sb-")) {
                     fetch("/api/v1/auth/me", {
                         headers: {
                             "Authorization": `Bearer ${currentToken}`,
@@ -125,6 +125,8 @@ export default function InactivitySessionTracker() {
                                 localStorage.removeItem("refresh_token");
                                 localStorage.removeItem("beraxis_session_id");
                                 router.push("/login?reason=concurrent_login");
+                            } else {
+                                localStorage.removeItem("beraxis_session_id");
                             }
                         }
                     }).catch(() => {});

@@ -1,34 +1,44 @@
 "use client";
-import { fetchAPI } from '@/lib/api';
 
 import PayrollHeader from "@/components/payroll/PayrollHeader";
+import { useBranchContext } from "@/lib/branchContext";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Plus, FileText, User } from "lucide-react";
+import { Plus, User } from "lucide-react";
 
 type Payslip = {
     id: string;
-    employee_id: string;
-    period_start: string;
-    period_end: string;
-    net_amount: number;
-    state: string;
+    employeeName?: string;
+    empCode?: string;
+    period?: string;
+    netSalary?: number;
+    currency?: string;
+    status?: string;
+    workflowStage?: string;
 };
 
 export default function PayslipsPage() {
+    const router = useRouter();
+    const { activeBranch } = useBranchContext();
+    const companyId = activeBranch?.id || "";
     const [payslips, setPayslips] = useState<Payslip[]>([]);
-    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        fetchAPI("/payroll/payslips")
-            .then((r) => r.ok ? r.json() : [])
-            .then(setPayslips)
-            .catch(console.error);
-    }, []);
-
-    const createPayslip = () => {
-        alert("Payslip creation requires selecting an employee and period.");
-        setIsModalOpen(false);
-    }
+        const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+        if (!companyId && !email) {
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
+        fetch(`/api/payroll?company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(email)}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                setPayslips(Array.isArray(d?.payslips) ? d.payslips : []);
+            })
+            .catch(console.error)
+            .finally(() => setLoading(false));
+    }, [companyId]);
 
     return (
         <div className="flex flex-col h-screen">
@@ -38,10 +48,10 @@ export default function PayslipsPage() {
                 <div className="flex items-center justify-between mb-6">
                     <h2 className="text-xl font-semibold text-gray-200">Payslips</h2>
                     <button
-                        onClick={() => setIsModalOpen(true)}
-                        className="bg-green-600 hover:bg-green-700 text-white px-4 py-1.5 rounded flex items-center gap-1"
+                        onClick={() => router.push("/payroll")}
+                        className="bg-green-600 hover:bg-green-700 text-white px-4 py-1.5 rounded flex items-center gap-1 cursor-pointer"
                     >
-                        <Plus size={16} /> Generate Payslip
+                        <Plus size={16} /> Generate via Payroll Run
                     </button>
                 </div>
 
@@ -57,25 +67,27 @@ export default function PayslipsPage() {
                         </thead>
                         <tbody className="divide-y divide-gray-700">
                             {payslips.map((slip) => (
-                                <tr key={slip.id} className="hover:bg-gray-700/50 transition-colors cursor-pointer">
-                                    <td className="px-6 py-4 flex items-center gap-2">
-                                        <User size={16} /> {slip.employee_id}
+                                <tr key={slip.id} onClick={() => router.push("/payroll")} className="hover:bg-gray-700/50 transition-colors cursor-pointer">
+                                    <td className="px-6 py-4 flex items-center gap-2 text-white font-medium">
+                                        <User size={16} /> {slip.employeeName || slip.empCode || "Employee"}
                                     </td>
                                     <td className="px-6 py-4">
-                                        {slip.period_start} - {slip.period_end}
+                                        {slip.period || "Current Cycle"}
                                     </td>
                                     <td className="px-6 py-4 font-medium text-white">
-                                        ${slip.net_amount.toFixed(2)}
+                                        {slip.currency || "PKR"} {(Number(slip.netSalary) || 0).toLocaleString()}
                                     </td>
                                     <td className="px-6 py-4">
-                                        <span className="bg-green-500/20 text-green-400 px-2 py-1 rounded text-xs">Done</span>
+                                        <span className="bg-green-500/20 text-green-400 px-2 py-1 rounded text-xs uppercase font-semibold">
+                                            {slip.status || slip.workflowStage || "generated"}
+                                        </span>
                                     </td>
                                 </tr>
                             ))}
-                            {payslips.length === 0 && (
+                            {!loading && payslips.length === 0 && (
                                 <tr>
                                     <td colSpan={4} className="px-6 py-8 text-center text-gray-500">
-                                        No payslips found.
+                                        No payslips found for this workspace yet. Generate a Payroll Run from the main Payroll console.
                                     </td>
                                 </tr>
                             )}
@@ -83,20 +95,6 @@ export default function PayslipsPage() {
                     </table>
                 </div>
             </div>
-
-            {/* Modal would go here */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 backdrop-blur-sm">
-                    <div className="bg-[#1E293B] rounded-lg p-6 w-full max-w-md border border-gray-700">
-                        <h3 className="text-lg font-semibold text-white mb-4">Generate Payslip</h3>
-                        <p className="text-gray-400 mb-6">Select employee and period (Mockup).</p>
-                        <div className="flex justify-end gap-3">
-                            <button onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-gray-300 hover:text-white">Cancel</button>
-                            <button onClick={createPayslip} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">Generate</button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

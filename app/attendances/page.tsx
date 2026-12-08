@@ -113,7 +113,14 @@ export default function AttendancePage() {
       body: JSON.stringify({ company_id: companyId, email, ...payload }),
     });
     const d = await res.json().catch(() => ({}));
-    if (d.success) await loadData();
+    if (d.success) {
+      if (Array.isArray(d.logs)) setLogs(d.logs);
+      if (Array.isArray(d.corrections)) setCorrections(d.corrections);
+      if (Array.isArray(d.shifts)) setShifts(d.shifts);
+      if (Array.isArray(d.devices)) setDevices(d.devices);
+      if (Array.isArray(d.closedCycles)) setClosedCycles(d.closedCycles);
+      await loadData();
+    }
     return d;
   };
 
@@ -579,6 +586,46 @@ export default function AttendancePage() {
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <h3 className="text-base font-bold">Log / Import Device Punch Timestamp</h3>
               <button type="button" onClick={() => setIsPunchModalOpen(false)}><X size={18} /></button>
+            </div>
+            <div className="bg-gray-900/60 border border-dashed border-gray-700 rounded-xl p-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-cyan-300">Bulk CSV Punch Import</div>
+                <div className="text-[10px] text-gray-400">Columns: biometricId, employeeName, shiftName, punchInIso, punchOutIso</div>
+              </div>
+              <label className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/30 text-cyan-300 font-bold cursor-pointer shrink-0">
+                Upload CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={async (ev) => {
+                    const f = ev.target.files?.[0];
+                    if (!f) return;
+                    const text = await f.text();
+                    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+                    const punches: any[] = [];
+                    for (let i = 0; i < lines.length; i++) {
+                      const cols = lines[i].split(",").map((c) => c.replace(/^"|"$/g, "").trim());
+                      if (i === 0 && (cols[0] || "").toLowerCase().includes("biometric")) continue;
+                      if (cols.length >= 2 && cols[1]) {
+                        punches.push({
+                          biometricId: cols[0] || `CSV-${i}`,
+                          employeeName: cols[1],
+                          shiftName: cols[2] || shifts[0]?.name || "Day Shift (09:00-18:00)",
+                          punchInIso: cols[3] ? new Date(cols[3]).toISOString() : new Date().toISOString(),
+                          punchOutIso: cols[4] ? new Date(cols[4]).toISOString() : null,
+                          source: "csv_import",
+                        });
+                      }
+                    }
+                    if (punches.length > 0) {
+                      const res = await postAtt({ action: "sync_punches", punches });
+                      setIsPunchModalOpen(false);
+                      showToast(`Imported ${res.syncedCount || punches.length} CSV attendance punch(es)!`);
+                    }
+                  }}
+                />
+              </label>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

@@ -66,10 +66,29 @@ export default function DataExportCenter() {
     URL.revokeObjectURL(url);
   };
 
+  // Helper to fetch live cluster records with localStorage fallback
+  const fetchClusterRecords = async (resource: string, apiUrl: string, keyPath: string): Promise<any[]> => {
+    try {
+      const res = await fetch(apiUrl, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        const arr = Array.isArray(data) ? data : (data?.[keyPath] || data?.items || []);
+        if (Array.isArray(arr) && arr.length > 0) return arr;
+      }
+    } catch {}
+    return getEntityRecords(resource);
+  };
+
+  const getClusterQuery = () => {
+    const cid = activeBranch?.id || "default";
+    const email = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+    return `company_id=${encodeURIComponent(cid)}&email=${encodeURIComponent(email)}`;
+  };
+
   // Export Invoices
-  const handleExportInvoices = () => {
+  const handleExportInvoices = async () => {
     setDownloading("invoices");
-    const records = getEntityRecords("accounting_invoices");
+    const records = await fetchClusterRecords("accounting_invoices", `/api/accounting?${getClusterQuery()}`, "invoices");
     const filename = `beraxis_invoices_${activeBranch?.name?.replace(/\s+/g, "_") || "entity"}_${new Date().toISOString().split("T")[0]}.csv`;
     
     downloadCSV(
@@ -78,10 +97,10 @@ export default function DataExportCenter() {
       ["Invoice Number", "Customer Name", "Invoice Date", "Due Date", "Total Amount", "Status"],
       (r) => [
         r.number || r.id || "INV-001",
-        r.partner_name || r.customer || "Walk-in Customer",
-        r.date || new Date().toISOString().split("T")[0],
+        r.partner_name || r.customer || r.customer_name || "Walk-in Customer",
+        r.date || (r.created_at || new Date().toISOString()).split("T")[0],
         r.due_date || "",
-        r.amount ?? r.total ?? "0.00",
+        r.amount ?? r.amount_total ?? r.total ?? "0.00",
         r.status || "Paid"
       ]
     );
@@ -91,9 +110,9 @@ export default function DataExportCenter() {
   };
 
   // Export CRM Leads & Contacts
-  const handleExportLeads = () => {
+  const handleExportLeads = async () => {
     setDownloading("leads");
-    const records = getEntityRecords("crm_leads");
+    const records = await fetchClusterRecords("crm_leads", `/api/crm/leads?${getClusterQuery()}`, "leads");
     const filename = `beraxis_crm_contacts_${new Date().toISOString().split("T")[0]}.csv`;
 
     downloadCSV(
@@ -116,9 +135,9 @@ export default function DataExportCenter() {
   };
 
   // Export Products & Inventory
-  const handleExportInventory = () => {
+  const handleExportInventory = async () => {
     setDownloading("inventory");
-    const records = getEntityRecords("inventory_products");
+    const records = await fetchClusterRecords("inventory_products", `/api/inventory?${getClusterQuery()}`, "products");
     const filename = `beraxis_inventory_${new Date().toISOString().split("T")[0]}.csv`;
 
     downloadCSV(
@@ -130,7 +149,7 @@ export default function DataExportCenter() {
         r.sku || r.default_code || "",
         r.price ?? r.sale_price ?? "0.00",
         r.cost ?? r.standard_price ?? "0.00",
-        r.stock ?? r.qty_available ?? "0",
+        r.stock ?? r.quantity ?? r.qty_available ?? "0",
         r.category || r.categ_name || "Standard"
       ]
     );
@@ -140,11 +159,14 @@ export default function DataExportCenter() {
   };
 
   // Full Database JSON Backup
-  const handleExportFullJSON = () => {
+  const handleExportFullJSON = async () => {
     setDownloading("full");
-    const invoices = getEntityRecords("accounting_invoices");
-    const leads = getEntityRecords("crm_leads");
-    const inventory = getEntityRecords("inventory_products");
+    const q = getClusterQuery();
+    const [invoices, leads, inventory] = await Promise.all([
+      fetchClusterRecords("accounting_invoices", `/api/accounting?${q}`, "invoices"),
+      fetchClusterRecords("crm_leads", `/api/crm/leads?${q}`, "leads"),
+      fetchClusterRecords("inventory_products", `/api/inventory?${q}`, "products"),
+    ]);
     const accounts = getEntityRecords("chart_of_accounts");
 
     const fullArchive = {

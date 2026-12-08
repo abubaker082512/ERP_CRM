@@ -170,7 +170,11 @@ export default function BarcodePage() {
                 isLive: true,
             };
         }
-        const preset = PRODUCT_LOOKUP_DB[code];
+        const preset =
+            PRODUCT_LOOKUP_DB[code] ||
+            Object.values(PRODUCT_LOOKUP_DB).find(
+                (p) => p.sku.toLowerCase() === q || p.name.toLowerCase() === q
+            );
         if (preset) return { ...preset, stock: 0, isLive: false };
         return null;
     };
@@ -561,9 +565,47 @@ export default function BarcodePage() {
                                             {new Date(log.scanned_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                                         </td>
                                         <td className="px-5 py-3.5 text-center">
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
-                                                <CheckCircle2 size={11} /> Verified
-                                            </span>
+                                            <div className="inline-flex items-center gap-2">
+                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold">
+                                                    <CheckCircle2 size={11} /> Verified
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const canvas = document.createElement("canvas");
+                                                        canvas.width = 360;
+                                                        canvas.height = 140;
+                                                        const ctx = canvas.getContext("2d");
+                                                        if (ctx) {
+                                                            ctx.fillStyle = "#ffffff";
+                                                            ctx.fillRect(0, 0, 360, 140);
+                                                            ctx.fillStyle = "#111827";
+                                                            ctx.font = "bold 14px sans-serif";
+                                                            ctx.fillText((log.product_name || "Scanned Item").slice(0, 34), 16, 26);
+                                                            ctx.font = "12px monospace";
+                                                            ctx.fillText(`SKU: ${log.sku}  |  $${(log.price || 0).toFixed(2)}`, 16, 46);
+                                                            const codeStr = log.barcode || log.sku || "0000";
+                                                            for (let i = 0; i < 48; i++) {
+                                                                const ch = codeStr.charCodeAt(i % codeStr.length);
+                                                                const w = (ch % 3) + 1;
+                                                                if (i % 2 === 0) ctx.fillRect(16 + i * 6.5, 58, w * 1.4, 52);
+                                                            }
+                                                            ctx.font = "bold 13px monospace";
+                                                            ctx.fillText(log.barcode, 16, 128);
+                                                            const a = document.createElement("a");
+                                                            a.href = canvas.toDataURL("image/png");
+                                                            a.download = `barcode_${log.sku || log.barcode}.png`;
+                                                            document.body.appendChild(a);
+                                                            a.click();
+                                                            document.body.removeChild(a);
+                                                        }
+                                                    }}
+                                                    className="px-2 py-0.5 rounded-lg bg-pink-600/20 hover:bg-pink-600/35 border border-pink-500/30 text-pink-300 text-[10px] font-bold cursor-pointer"
+                                                    title="Download Barcode Label PNG"
+                                                >
+                                                    PNG
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
