@@ -11,6 +11,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, Suspense, useEffect } from 'react';
 import { fetchAPI } from '@/lib/api';
 import { getCreemCheckoutUrl } from '@/lib/creemConfig';
+import { useBranchContext } from '@/lib/branchContext';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -348,6 +349,7 @@ function PlanCard({
     userEmail,
     onSelectFree,
     onSelectCrypto,
+    isActivePlan,
 }: {
     plan: Plan;
     billing: "monthly" | "annual";
@@ -355,6 +357,7 @@ function PlanCard({
     userEmail: string;
     onSelectFree: () => void;
     onSelectCrypto?: (plan: Plan, totalPrice: number, durationLabel: string) => void;
+    isActivePlan?: boolean;
 }) {
     const monthlyRate = plan.isFree ? 0 : (billing === "annual" ? plan.annualPrice : plan.monthlyPrice);
     const monthsTotal = billing === "annual" ? durationCount * 12 : durationCount;
@@ -367,10 +370,18 @@ function PlanCard({
 
     return (
         <div className={`relative flex flex-col rounded-3xl border p-7 transition-all duration-300 ${
-            plan.highlight
+            isActivePlan
+                ? "border-emerald-500/60 bg-gradient-to-b from-emerald-950/35 to-[#0F172A]/85 shadow-2xl shadow-emerald-500/15 ring-2 ring-emerald-500/40"
+                : plan.highlight
                 ? "border-purple-500/40 bg-gradient-to-b from-purple-950/50 to-[#0F172A]/80 shadow-2xl shadow-purple-500/15 scale-[1.02] ring-1 ring-purple-500/30"
                 : "border-white/8 bg-[#0F172A]/40 hover:border-white/20"
         }`}>
+            {/* Active Plan Badge */}
+            {isActivePlan && (
+                <div className="absolute top-3 right-4 bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                    Active Plan
+                </div>
+            )}
             {/* Badge */}
             {plan.badge && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 text-white text-[10px] font-extrabold uppercase tracking-widest px-4 py-1 rounded-full shadow-lg whitespace-nowrap">
@@ -483,6 +494,7 @@ function PlanCard({
 function BillingPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const { userPlan } = useBranchContext();
     const isCanceled = searchParams.get("canceled") === "true";
 
     const [billing, setBilling] = useState<"monthly" | "annual">("annual");
@@ -796,6 +808,7 @@ function BillingPageContent() {
                             billing={billing}
                             durationCount={durationCount}
                             userEmail={userEmail}
+                            isActivePlan={userPlan === plan.id}
                             onSelectFree={handleSelectFree}
                             onSelectCrypto={(p, total, label) => setCryptoSelection({ plan: p, totalPrice: total, durationLabel: label })}
                         />

@@ -7,6 +7,7 @@ import {
   resolvePublicFormCluster,
   verifyClusterAccess,
 } from "@/lib/tenantClusterDb";
+import { runAutomationTrigger } from "@/lib/automationsEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -491,6 +492,7 @@ export async function PUT(req: NextRequest) {
       writeClusterCollection(targetCluster, "form_submissions", [lead, ...existingLeads]),
       writeClusterCollection(targetCluster, "crm_leads", [crmLead, ...existingCrmLeads]),
     ]);
+    await runAutomationTrigger(targetCluster, "form_lead_received", lead).catch(() => {});
 
     if (formId !== "beraxis-callback") {
       const clusterForms = await readClusterCollection<PublicFormDef[]>(

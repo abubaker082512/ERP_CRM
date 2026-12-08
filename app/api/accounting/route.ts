@@ -5,6 +5,7 @@ import {
   readClusterCollection,
   writeClusterCollection,
 } from "@/lib/tenantClusterDb";
+import { appendAuditLog } from "@/lib/auditLogger";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,13 @@ export async function POST(req: NextRequest) {
           ? Array.from(new Set([...lockedPeriods, periodKey]))
           : lockedPeriods.filter((p) => p !== periodKey);
       await writeClusterCollection(clusterId, "accounting_locked_periods", nextPeriods, { ownerEmail: email });
+      await appendAuditLog(clusterId, {
+        actor: email || "Finance Admin",
+        module: "accounting",
+        action,
+        recordId: periodKey,
+        summary: `${action === "lock_period" ? "Locked" : "Unlocked"} fiscal period ${periodKey}`,
+      }, email);
       return NextResponse.json({ success: true, clusterId, lockedPeriods: nextPeriods });
     }
 
@@ -119,7 +127,8 @@ export async function POST(req: NextRequest) {
 
     if (action === "reverse_entry") {
       const entries = await readClusterCollection<any[]>(clusterId, "accounting_entries", []);
-      const orig = entries.find((e) => e.id === body.entryId);
+      const targetId = body.entryId || body.id;
+      const orig = entries.find((e) => e.id === targetId);
       if (!orig) {
         return NextResponse.json({ success: false, error: "Original journal entry not found" }, { status: 404 });
       }
@@ -140,6 +149,13 @@ export async function POST(req: NextRequest) {
         ...entries.map((e) => (e.id === orig.id ? { ...e, reversedById: reversal.id } : e)),
       ];
       await writeClusterCollection(clusterId, "accounting_entries", updatedEntries, { ownerEmail: email });
+      await appendAuditLog(clusterId, {
+        actor: email || "Finance Admin",
+        module: "accounting",
+        action: "reverse_entry",
+        recordId: String(orig.id),
+        summary: `Reversed journal entry ${orig.id} → ${reversal.id}`,
+      }, email);
       return NextResponse.json({ success: true, clusterId, reversal, entries: updatedEntries });
     }
 
@@ -194,6 +210,13 @@ export async function POST(req: NextRequest) {
         writeClusterCollection(clusterId, "accounting_bills", next, { ownerEmail: email }),
         writeClusterCollection(clusterId, "accounting_entries", nextEntries, { ownerEmail: email }),
       ]);
+      await appendAuditLog(clusterId, {
+        actor: email || "Finance Admin",
+        module: "accounting",
+        action: "pay_bill",
+        recordId: String(body.id || ""),
+        summary: `Paid vendor bill ${paidBill?.name || body.id} & posted auto-GL`,
+      }, email);
       return NextResponse.json({ success: true, clusterId, bills: next, entries: nextEntries });
     }
 

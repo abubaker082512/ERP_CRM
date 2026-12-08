@@ -6,6 +6,7 @@ import {
   readClusterCollection,
   writeClusterCollection,
 } from "@/lib/tenantClusterDb";
+import { appendAuditLog } from "@/lib/auditLogger";
 
 export const dynamic = "force-dynamic";
 
@@ -237,6 +238,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    await appendAuditLog(clusterId, {
+      actor: item.requesterEmail || item.requesterName,
+      module: "approvals",
+      action: "create_request",
+      recordId: item.id,
+      summary: `Submitted ${item.module} approval "${item.title}" ($${item.amount})`,
+    }, requesterEmail);
     return NextResponse.json({ success: true, clusterId, approval: item });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message || "Failed to create approval" }, { status: 500 });

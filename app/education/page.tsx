@@ -409,6 +409,31 @@ export default function EducationAcademyPage() {
                 >
                   Mark Absent (-5%)
                 </button>
+                <select
+                  value={selectedStudent.paymentStatus}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as Student["paymentStatus"];
+                    const updated = students.map((s) => (s.id === selectedStudent.id ? { ...s, paymentStatus: nextStatus } : s));
+                    persistStudents(updated);
+                    setSelectedStudent({ ...selectedStudent, paymentStatus: nextStatus });
+                  }}
+                  className="px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-gray-200 font-bold cursor-pointer"
+                >
+                  <option value="paid">Payment: Paid</option>
+                  <option value="partial">Payment: Partial</option>
+                  <option value="pending">Payment: Pending</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updated = students.filter((s) => s.id !== selectedStudent.id);
+                    persistStudents(updated);
+                    setSelectedStudent(updated[0] || null);
+                  }}
+                  className="ml-auto px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/30 text-rose-300 font-bold cursor-pointer"
+                >
+                  Delete Student
+                </button>
               </div>
             </div>
           )}

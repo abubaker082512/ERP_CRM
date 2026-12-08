@@ -1635,6 +1635,32 @@ export default function PayrollPage() {
                 >
                   <Download size={13} /> Download
                 </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    let email = "";
+                    try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                    const to = window.prompt(`Email payslip to ${selectedPayslipPreview.employee_name}:`, email);
+                    if (!to || !to.trim()) return;
+                    const res = await fetch("/api/notifications/dispatch", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        channel: "email",
+                        company_id: activeBranch?.id || "CMP-001",
+                        email,
+                        to: to.trim(),
+                        subject: `Official Payslip • ${selectedPayslipPreview.period || selectedPayslipPreview.payment_date || "Current Cycle"}`,
+                        text: `Employee: ${selectedPayslipPreview.employee_name} (${selectedPayslipPreview.emp_code})\nNet Pay: ${selectedPayslipPreview.net_pay}`,
+                      }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    showToast(d.success ? `Payslip dispatched (${d.dispatch?.status}) to ${to.trim()}` : "Failed to email payslip");
+                  }}
+                  className="px-3 py-1.5 bg-cyan-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  Email Slip
+                </button>
                 <button onClick={() => window.print()} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"><Printer size={13} /> Print / PDF</button>
                 <button onClick={() => setSelectedPayslipPreview(null)} className="p-1.5 bg-gray-200 rounded-lg cursor-pointer"><X size={15} /></button>
               </div>

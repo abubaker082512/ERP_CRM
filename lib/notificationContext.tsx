@@ -252,6 +252,17 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           timestamp: sub.createdAt,
         });
       }
+      if (Array.isArray(data.digest)) {
+        for (const dItem of data.digest.slice(0, 6)) {
+          feed.push({
+            id: dItem.id,
+            moduleHref: dItem.moduleHref || "/dashboard",
+            moduleLabel: dItem.moduleLabel || "Alert",
+            title: dItem.title,
+            subtitle: dItem.subtitle,
+          });
+        }
+      }
 
       setFeedItems(feed.slice(0, 20));
     } catch {}

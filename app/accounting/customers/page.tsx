@@ -3,7 +3,7 @@
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import ViewSwitcher, { ViewType } from "@/components/shared/ViewSwitcher";
 import { useState, useEffect } from "react";
-import { DollarSign, Plus, X, CheckCircle2, Printer, Trash2, Edit3, Ban } from "lucide-react";
+import { DollarSign, Plus, X, CheckCircle2, Printer, Trash2, Edit3, Ban, Mail } from "lucide-react";
 import { useBranchContext } from "@/lib/branchContext";
 import InvoiceReceiptModal from "@/components/accounting/InvoiceReceiptModal";
 
@@ -384,6 +384,32 @@ export default function AccountingCustomersPage() {
                                                     title="View / Print PDF Receipt"
                                                 >
                                                     <Printer size={13} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        const to = window.prompt(`Send invoice ${invoice.id} to customer email:`, "");
+                                                        if (!to || !to.trim()) return;
+                                                        const em = typeof window !== "undefined" ? (localStorage.getItem("user_email") || "") : "";
+                                                        const res = await fetch("/api/notifications/dispatch", {
+                                                            method: "POST",
+                                                            headers: { "Content-Type": "application/json" },
+                                                            body: JSON.stringify({
+                                                                channel: "email",
+                                                                company_id: activeBranch?.id || "default",
+                                                                email: em,
+                                                                to: to.trim(),
+                                                                subject: `Invoice ${invoice.id} from ${activeBranch?.name || "BERAXIS"}`,
+                                                                text: `Hello ${invoice.customer},\n\nYour invoice ${invoice.id} for ${currencySymbol}${(Number(invoice.amount) || 0).toLocaleString()} (Status: ${invoice.status}) is ready.`,
+                                                            }),
+                                                        });
+                                                        const d = await res.json().catch(() => ({}));
+                                                        alert(d.success ? `Invoice dispatched (${d.dispatch?.status}) to ${to.trim()}` : "Failed to send invoice.");
+                                                    }}
+                                                    className="p-1.5 rounded-lg bg-white/5 hover:bg-cyan-500/20 text-cyan-300 transition-colors cursor-pointer"
+                                                    title="Send Invoice via Email"
+                                                >
+                                                    <Mail size={13} />
                                                 </button>
                                                 <button
                                                     onClick={() => handleOpenEdit(invoice)}

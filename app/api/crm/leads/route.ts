@@ -5,6 +5,7 @@ import {
   writeClusterCollection,
   verifyClusterAccess,
 } from "@/lib/tenantClusterDb";
+import { runAutomationTrigger } from "@/lib/automationsEngine";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +85,10 @@ export async function PUT(req: NextRequest) {
       ? list.map((l) => (l.id === id ? { ...l, ...body } : l))
       : [{ ...body, id }, ...list];
     await writeClusterCollection(clusterId, "crm_leads", updated);
+    if (String(body.status || "").toLowerCase() === "won") {
+      const targetDeal = updated.find((l) => l.id === id) || body;
+      await runAutomationTrigger(clusterId, "crm_deal_won", targetDeal, ownerEmail || undefined).catch(() => {});
+    }
     return NextResponse.json({ success: true, clusterId, id, status: body.status });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Failed to update deal" }, { status: 400 });

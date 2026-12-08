@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: access.reason }, { status: 403 });
     }
 
-    const [tasks, approvals, calendarEvents, discussStore, formSubmissions, members] =
+    const [tasks, approvals, calendarEvents, discussStore, formSubmissions, members, inventory, invoices] =
       await Promise.all([
         readClusterCollection<HierarchyTask[]>(clusterId, "tasks", []),
         readClusterCollection<ApprovalRequest[]>(clusterId, "approvals", []),
@@ -47,6 +47,8 @@ export async function GET(req: NextRequest) {
         ),
         readClusterCollection<any[]>(clusterId, "form_submissions", []),
         readClusterCollection<TeamMember[]>(clusterId, "team_members", []),
+        readClusterCollection<any[]>(clusterId, "inventory", []),
+        readClusterCollection<any[]>(clusterId, "accounting_invoices", []),
       ]);
 
     const viewer = members.find(
@@ -143,10 +145,40 @@ export async function GET(req: NextRequest) {
       createdAt: s.submittedAt || s.createdAt || s.created_at || null,
     }));
 
+    // 6. Smart Digest: Low-Stock SKUs & Overdue Invoices
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const lowStockAlerts = (inventory || [])
+      .filter((it: any) => Number(it.stock ?? it.quantity ?? 0) <= Number(it.min_quantity ?? 5))
+      .slice(0, 5)
+      .map((it: any) => ({
+        id: `low-${it.id || it.sku}`,
+        moduleHref: "/inventory",
+        moduleLabel: "Low Stock Alert",
+        title: `${it.name || it.sku} (${it.stock ?? it.quantity ?? 0} left)`,
+        subtitle: `Below reorder threshold (${it.min_quantity ?? 5})`,
+      }));
+    const overdueInvoices = (invoices || [])
+      .filter(
+        (inv: any) =>
+          String(inv.status || "").toLowerCase() !== "paid" &&
+          String(inv.status || "").toLowerCase() !== "void" &&
+          inv.due_date &&
+          String(inv.due_date).slice(0, 10) < todayStr
+      )
+      .slice(0, 5)
+      .map((inv: any) => ({
+        id: `inv-${inv.id}`,
+        moduleHref: "/accounting/customers",
+        moduleLabel: "Overdue Invoice",
+        title: `${inv.name || inv.id} — ${inv.customer || inv.customer_name || "Customer"}`,
+        subtitle: `Due ${String(inv.due_date).slice(0, 10)} • $${Number(inv.amount ?? inv.amount_total ?? 0).toLocaleString()}`,
+      }));
+
     return NextResponse.json(
       {
         success: true,
         clusterId,
+        digest: [...overdueInvoices, ...lowStockAlerts],
         tasks: {
           actionableCount: actionableTasks.length,
           items: actionableTasks.slice(0, 12).map((t) => ({

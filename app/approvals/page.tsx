@@ -55,7 +55,9 @@ export default function ApprovalsInboxPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [activeMemberId, setActiveMemberId] = useState<string>("USR-001");
-  const [viewTab, setViewTab] = useState<"inbox" | "mine" | "team">("inbox");
+  const [viewTab, setViewTab] = useState<"inbox" | "mine" | "team" | "audit">("inbox");
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [thresholds, setThresholds] = useState<{ module: string; thresholdAmount: number; requireRole: string }[]>([]);
 
   // Submit new request form
   const [reqModule, setReqModule] = useState<EnterpriseApprovalModule>("expense");
@@ -209,6 +211,21 @@ export default function ApprovalsInboxPage() {
     triggerNotificationRefresh();
   };
 
+  useEffect(() => {
+    if (!companyId) return;
+    let meEmail = "";
+    try { meEmail = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+    fetch(`/api/audit?company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(meEmail)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          if (Array.isArray(d.logs)) setAuditLogs(d.logs);
+          if (Array.isArray(d.thresholds)) setThresholds(d.thresholds);
+        }
+      })
+      .catch(() => {});
+  }, [companyId, viewTab]);
+
   const displayedList = viewTab === "mine" ? myItems : inboxItems;
 
   return (
@@ -224,7 +241,7 @@ export default function ApprovalsInboxPage() {
         searchPlaceholder="Search approvals..."
       />
 
-      <div className="max-w-6xl mx-auto w-full p-4 sm:p-6 space-y-6">
+      <div className="max-w-6xl mx-auto w-full p-4 sm:p-6 pt-6 space-y-6">
         {/* Acting Member / Hierarchy Perspective Switcher */}
         <div className="beraxis-bento-card p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -378,10 +395,72 @@ export default function ApprovalsInboxPage() {
                 >
                   My Submissions ({myItems.length})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewTab("audit")}
+                  className={`px-3 py-1.5 rounded-xl cursor-pointer ${viewTab === "audit" ? "bg-purple-600 text-white" : isLight ? "text-slate-600 hover:bg-slate-100" : "text-gray-400 hover:bg-white/5"}`}
+                >
+                  Audit &amp; Thresholds ({auditLogs.length})
+                </button>
               </div>
             </div>
 
-            {displayedList.length === 0 ? (
+            {viewTab === "audit" ? (
+              <div className="space-y-5 text-xs">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold uppercase tracking-wider text-purple-400">Role-Based Approval Thresholds</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        let meEmail = "";
+                        try { meEmail = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                        const res = await fetch("/api/audit", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "save_thresholds", company_id: companyId, email: meEmail, thresholds }),
+                        });
+                        if (res.ok) setBannerMsg("Saved role-based approval thresholds!");
+                      }}
+                      className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                    >
+                      Save Thresholds
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {thresholds.map((th, idx) => (
+                      <div key={th.module} className={`p-3 rounded-xl border ${isLight ? "bg-slate-50 border-slate-200" : "bg-[#060B19]/75 border-white/10"} space-y-1.5`}>
+                        <div className="font-bold uppercase text-[10px] text-cyan-400">{th.module.replace(/_/g, " ")}</div>
+                        <input
+                          type="number"
+                          value={th.thresholdAmount}
+                          onChange={(e) => setThresholds((prev) => prev.map((x, i) => (i === idx ? { ...x, thresholdAmount: Number(e.target.value) || 0 } : x)))}
+                          className={`w-full rounded-lg px-2 py-1 border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#0F172A] border-gray-700 text-white"}`}
+                        />
+                        <div className="text-[10px] text-gray-400">Requires: <strong>{th.requireRole}</strong></div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="font-extrabold uppercase tracking-wider text-cyan-400">Workspace Audit Trail</div>
+                  <div className="max-h-72 overflow-y-auto space-y-2">
+                    {auditLogs.length === 0 ? (
+                      <div className="py-6 text-center text-gray-400">No workspace audit entries logged yet.</div>
+                    ) : auditLogs.map((log) => (
+                      <div key={log.id} className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${isLight ? "bg-slate-50 border-slate-200" : "bg-[#060B19]/75 border-white/10"}`}>
+                        <div>
+                          <div className="font-bold">{log.summary}</div>
+                          <div className="text-[10px] text-gray-400">{log.module} • {log.action} • {log.actor}</div>
+                        </div>
+                        <span className="text-[10px] text-gray-500 shrink-0">{new Date(log.timestamp).toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : displayedList.length === 0 ? (
               <div className={`py-12 text-center text-xs ${isLight ? "text-slate-500" : "text-gray-400"}`}>
                 No approval requests yet. Submit one on the left to test subordinate-to-superior routing.
               </div>

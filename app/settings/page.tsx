@@ -193,6 +193,9 @@ export default function SettingsPage() {
   const [smtpFromName, setSmtpFromName] = useState("");
   const [smtpFromEmail, setSmtpFromEmail] = useState("");
   const [smtpPassword, setSmtpPassword] = useState("");
+  const [whatsappWebhookUrl, setWhatsappWebhookUrl] = useState("");
+  const [smsWebhookUrl, setSmsWebhookUrl] = useState("");
+  const [dispatchTestStatus, setDispatchTestStatus] = useState("");
 
   // POS Receipt template states
   const [receiptHeader, setReceiptHeader] = useState("Welcome to Our Store");
@@ -1244,6 +1247,57 @@ export default function SettingsPage() {
                   <label className="block text-sm font-medium text-gray-300 mb-2">SMTP Password / App Token</label>
                   <input type="password" value={smtpPassword} onChange={e => setSmtpPassword(e.target.value)} placeholder="••••••••••••" className="w-full bg-[#1E293B] border border-gray-700 rounded-xl px-4 py-3 text-white focus:border-purple-500 outline-none" />
                 </div>
+                <div className="pt-4 border-t border-gray-800 space-y-4">
+                  <h4 className="text-sm font-bold text-cyan-300">WhatsApp &amp; SMS Dispatch Webhooks</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">WhatsApp Business Webhook URL</label>
+                      <input type="url" value={whatsappWebhookUrl} onChange={e => setWhatsappWebhookUrl(e.target.value)} placeholder="https://hooks.example.com/whatsapp" className="w-full bg-[#1E293B] border border-gray-700 rounded-xl px-4 py-2.5 text-xs text-white focus:border-purple-500 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">Twilio / SMS Webhook URL</label>
+                      <input type="url" value={smsWebhookUrl} onChange={e => setSmsWebhookUrl(e.target.value)} placeholder="https://hooks.example.com/sms" className="w-full bg-[#1E293B] border border-gray-700 rounded-xl px-4 py-2.5 text-xs text-white focus:border-purple-500 outline-none" />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const em = typeof window !== "undefined" ? (localStorage.getItem("user_email") || smtpUser || "") : "";
+                        await fetch("/api/notifications/dispatch", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "save_config",
+                            company_id: activeBranch?.id || "default",
+                            email: em,
+                            whatsappWebhookUrl,
+                            smsWebhookUrl,
+                            senderName: smtpFromName,
+                          }),
+                        });
+                        const res = await fetch("/api/notifications/dispatch", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            channel: "email",
+                            company_id: activeBranch?.id || "default",
+                            email: em,
+                            to: em || smtpFromEmail,
+                            subject: `BERAXIS Dispatch Test (${activeBranch?.name || "Workspace"})`,
+                            text: "Your BERAXIS email & webhook dispatch channel is active.",
+                          }),
+                        });
+                        const d = await res.json().catch(() => ({}));
+                        setDispatchTestStatus(d.success ? `Saved & dispatched (${d.dispatch?.status || "queued"}) to ${d.dispatch?.recipient}` : "Failed to test dispatch");
+                      }}
+                      className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Save Webhooks &amp; Send Test Email
+                    </button>
+                    {dispatchTestStatus && <span className="text-xs text-emerald-400 font-semibold">{dispatchTestStatus}</span>}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1549,7 +1603,7 @@ export default function SettingsPage() {
                         ? "One App Free Plan ($0.00)"
                         : planTier === "standard"
                         ? "Standard Full-Suite Plan ($1/mo Annual · $5/mo Monthly)"
-                        : "Custom Enterprise Plan ($37.40/mo Annual · $46.80/mo Monthly)"}
+                        : "Enterprise Multi-Company Plan"}
                     </h3>
                     <p className="text-xs text-gray-300 mt-1">
                       {isFreePlan

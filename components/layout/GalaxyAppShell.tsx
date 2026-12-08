@@ -180,6 +180,7 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
         pathname.startsWith('/launch-creatives') ||
         pathname.startsWith('/appointments/book') ||
         pathname.startsWith('/buyer-portal') ||
+        pathname.startsWith('/client-portal') ||
         pathname.startsWith('/recruitment/apply');
 
     if (isPublic) {
@@ -196,6 +197,8 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
         pathname.startsWith('/tasks') ||
         pathname.startsWith('/discuss') ||
         pathname.startsWith('/calendar') ||
+        pathname.startsWith('/automations') ||
+        pathname.startsWith('/ess') ||
         pathname.startsWith('/super-admin');
 
     if (isFreePlan && !isAlwaysAllowed && !isModuleEnabled(pathname)) {
@@ -358,6 +361,7 @@ export default function GalaxyAppShell({ children }: { children: React.ReactNode
         cleanPath.startsWith('/f/') || 
         cleanPath.startsWith('/appointments/book') ||
         cleanPath.startsWith('/buyer-portal') ||
+        cleanPath.startsWith('/client-portal') ||
         cleanPath.startsWith('/recruitment/apply');
 
     if (isPublicMarketingPage) {

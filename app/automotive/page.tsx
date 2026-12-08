@@ -431,12 +431,38 @@ export default function AutomotiveWorkshopPage() {
               {/* Financials & Labor Quote */}
               <div className="bg-gradient-to-r from-red-950/30 via-orange-950/30 to-red-950/30 p-4 rounded-2xl border border-red-500/20 grid grid-cols-3 gap-3 text-xs">
                 <div>
-                  <span className="text-gray-400 block text-[10px] uppercase">Spare Parts Total</span>
-                  <span className="font-bold text-white text-base">${selectedJob.partsTotal.toFixed(2)}</span>
+                  <span className="text-gray-400 block text-[10px] uppercase mb-1">Spare Parts Total ($)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    disabled={selectedJob.status === "invoiced"}
+                    value={selectedJob.partsTotal}
+                    onChange={(e) => {
+                      const val = Math.max(0, Number(e.target.value) || 0);
+                      const updated = jobCards.map((j) => (j.id === selectedJob.id ? { ...j, partsTotal: val } : j));
+                      persistJobCards(updated);
+                      setSelectedJob({ ...selectedJob, partsTotal: val });
+                    }}
+                    className="w-28 bg-gray-950 border border-gray-700 rounded-lg px-2 py-1 font-bold text-white text-sm"
+                  />
                 </div>
                 <div>
-                  <span className="text-gray-400 block text-[10px] uppercase">Labor Charge</span>
-                  <span className="font-bold text-amber-400 text-base">${selectedJob.laborTotal.toFixed(2)}</span>
+                  <span className="text-gray-400 block text-[10px] uppercase mb-1">Labor Charge ($)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    disabled={selectedJob.status === "invoiced"}
+                    value={selectedJob.laborTotal}
+                    onChange={(e) => {
+                      const val = Math.max(0, Number(e.target.value) || 0);
+                      const updated = jobCards.map((j) => (j.id === selectedJob.id ? { ...j, laborTotal: val } : j));
+                      persistJobCards(updated);
+                      setSelectedJob({ ...selectedJob, laborTotal: val });
+                    }}
+                    className="w-28 bg-gray-950 border border-gray-700 rounded-lg px-2 py-1 font-bold text-amber-400 text-sm"
+                  />
                 </div>
                 <div>
                   <span className="text-gray-400 block text-[10px] uppercase">Grand Total Quote</span>
