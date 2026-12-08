@@ -171,10 +171,6 @@ export default function BeraxisSupportWidgets() {
             pathname!.startsWith("/buyer-portal") ||
             pathname!.startsWith("/f/"));
 
-    if (isFullScreenOps) {
-        return null;
-    }
-
     const isPublicMarketing =
         !pathname ||
         pathname === "/" ||
@@ -235,6 +231,10 @@ export default function BeraxisSupportWidgets() {
             document.removeEventListener("mousedown", handleClickOutside);
         };
     }, [isOpen]);
+
+    if (isFullScreenOps) {
+        return null;
+    }
 
     const handleSend = (textToSend?: string) => {
         const queryText = (textToSend || input).trim();
