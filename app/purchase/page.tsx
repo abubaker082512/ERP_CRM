@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 import { useBranchContext } from "@/lib/branchContext";
 import { exportToCSV } from "@/lib/exportUtils";
 import {
@@ -269,9 +270,7 @@ export default function PurchasePage() {
         </div>
 
         {loading ? (
-          <div className="p-12 flex justify-center">
-            <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-          </div>
+          <TableSkeleton rows={6} cols={6} />
         ) : activeTab === "orders" ? (
           <div className="bg-[#1E293B] rounded-2xl border border-gray-700 overflow-hidden">
             <table className="w-full text-xs text-left">

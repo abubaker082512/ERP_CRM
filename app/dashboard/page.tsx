@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { fetchAPI } from '@/lib/api';
+import { KpiRowSkeleton } from '@/components/shared/Skeletons';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import AnimatedCounter from '@/components/shared/AnimatedCounter';
 import { useBranchContext } from '@/lib/branchContext';
@@ -966,6 +967,12 @@ export default function DashboardPage() {
                 </div>
 
                 {/* ── Executive KPI Metric Cards (Real Tenant Scoped Metrics) ── */}
+                {loading ? (
+                    <div style={{ order: widgetOrder.indexOf('kpis') }} className={`space-y-4 ${widgetVisibility.kpis ? '' : 'hidden'}`}>
+                        <KpiRowSkeleton count={4} />
+                        <KpiRowSkeleton count={4} />
+                    </div>
+                ) : (
                 <div style={{ order: widgetOrder.indexOf('kpis') }} className={`grid grid-cols-2 md:grid-cols-4 gap-4 ${widgetVisibility.kpis ? '' : 'hidden'}`}>
                     <KpiCard
                         label="Total Company Revenue"
@@ -1040,6 +1047,7 @@ export default function DashboardPage() {
                         href="/settings"
                     />
                 </div>
+                )}
 
                 {/* ── Visual Performance Analytics: Revenue Trend & Pipeline Funnel ── */}
                 <div style={{ order: widgetOrder.indexOf('analytics') }} className={`grid grid-cols-1 lg:grid-cols-3 gap-6 ${widgetVisibility.analytics ? '' : 'hidden'}`}>

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
+import { CardGridSkeleton } from "@/components/shared/Skeletons";
 import { useBranchContext } from "@/lib/branchContext";
 import { useTheme } from "@/lib/themeContext";
 import { useNotifications, triggerNotificationRefresh } from "@/lib/notificationContext";
@@ -684,9 +685,7 @@ export default function HierarchyTasksPage() {
 
         {/* Tasks List */}
         {loading ? (
-          <div className="beraxis-bento-card p-12 text-center text-sm text-gray-400">
-            Loading isolated hierarchy tasks...
-          </div>
+          <CardGridSkeleton count={6} />
         ) : filteredTasks.length === 0 ? (
           <div className="beraxis-bento-card p-12 text-center space-y-3">
             <CheckSquare size={36} className="mx-auto text-purple-400 opacity-75" />

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import AppHeader from "@/components/layout/AppHeader";
 import { useBranchContext } from "@/lib/branchContext";
+import { CardGridSkeleton } from "@/components/shared/Skeletons";
 import { Zap, Plus, Play, Trash2, CheckCircle2, Clock, Power, X } from "lucide-react";
 
 type AutomationRule = {
@@ -189,7 +190,7 @@ export default function AutomationsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {loading ? (
-            <div className="col-span-full text-center py-8 text-gray-400 text-sm">Loading rules...</div>
+            <div className="col-span-full"><CardGridSkeleton count={3} /></div>
           ) : rules.map((r) => (
             <div key={r.id} className="bg-[#141A28] border border-gray-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
               <div>

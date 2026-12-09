@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 import { useBranchContext } from "@/lib/branchContext";
 import { useTheme } from "@/lib/themeContext";
 import { GLOBAL_INDUSTRIES } from "@/lib/industryTaxonomy";
@@ -1353,7 +1354,9 @@ export default function MultiIndustrySalesHubPage() {
           <div className="space-y-5">
             <div className="beraxis-bento-card overflow-hidden">
               {loading ? (
-                <div className="p-12 text-center text-xs text-gray-400">Loading isolated cluster sales pipeline...</div>
+                <div className="p-4">
+                  <TableSkeleton rows={6} cols={5} />
+                </div>
               ) : displayedOrders.length === 0 ? (
                 <div className="p-10 text-center space-y-3">
                   <BarChart3 size={34} className="mx-auto text-purple-400 opacity-75" />

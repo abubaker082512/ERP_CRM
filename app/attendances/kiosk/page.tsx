@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useBranchContext } from "@/lib/branchContext";
+import { CardGridSkeleton } from "@/components/shared/Skeletons";
 import { ArrowLeft, UserCheck, Clock, LogIn, LogOut, Search } from "lucide-react";
 
 type Employee = {
@@ -228,9 +229,7 @@ export default function AttendanceKioskPage() {
 
                         <div className="flex-1 overflow-y-auto pr-2">
                             {loading ? (
-                                <div className="flex items-center justify-center py-20">
-                                    <div className="w-8 h-8 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
-                                </div>
+                                <CardGridSkeleton count={8} />
                             ) : filteredEmployees.length === 0 ? (
                                 <div className="text-center py-20 text-gray-500">No employees found.</div>
                             ) : (

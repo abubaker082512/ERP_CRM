@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import AppHeader from "@/components/layout/AppHeader";
 import { useBranchContext } from "@/lib/branchContext";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 import { Globe, Plus, Copy, ExternalLink, CheckCircle2, FileText, Briefcase } from "lucide-react";
 
 function ClientPortalContent() {
@@ -96,7 +97,7 @@ function ClientPortalContent() {
           )}
 
           {loading ? (
-            <div className="py-12 text-center text-gray-400">Loading your invoices &amp; milestones...</div>
+            <TableSkeleton rows={4} cols={3} />
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-[#111827] border border-gray-800 rounded-2xl p-5 space-y-4">

@@ -108,6 +108,7 @@ Live production E2E verification scripts (run against `https://www.beraxis.onlin
 
 | Date | Commit | Summary of Changes |
 | :--- | :--- | :--- |
+| **2026-12-09** | *(UI Skeletons)* | Added theme-aware UI skeleton library (`components/shared/Skeletons.tsx`), global Next.js route boundary (`app/loading.tsx`), and skeleton loading states across `/calendar`, `/discuss`, `/dashboard`, `/sales`, `/purchase`, `/tasks`, `/automations`, `/client-portal`, `/payroll/runs`, `/payroll/payslips`, `/attendances/kiosk`, and `/crm`. |
 | **2026-12-08** | *(Task 1 & 2)* | Completed Task 1 P2 polish (`/helpdesk/sla`, `/education`, `/automotive`, `/approvals`, `/billing`, `/settings`) and shipped Task 2: Workflow Automations (`/automations`, `/api/automations`), Outbound Email/WhatsApp/SMS Dispatch (`/api/notifications/dispatch`), Client Self-Service Portal (`/client-portal`), Employee Self-Service (`/ess`), Role-Based Approval Thresholds & Audit Trail (`/api/audit`, `/approvals`), and Low-Stock/Overdue-Invoice Digest. |
 | **2026-12-08** | `4b710d0` | Fixed React #300 on `/calendar` → `/discuss` SPA transition by moving `isFullScreenOps` early return after all hooks in `BeraxisSupportWidgets.tsx` and removing null-return layout gates. |
 | **2026-12-07** | `f9ea6f2` | Added `docs/BERAXIS_15_INDUSTRIES_FEATURES.md`, `docs/BERAXIS_CALL_CENTER_USER_GUIDE_AND_FLOW.md`, `docs/CODEBASE_TRACKER.md`, and `.agents/rules/codebase_tracker.md` for instant codebase lookup & live change tracking. |

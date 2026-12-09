@@ -2,6 +2,7 @@
 
 import PayrollHeader from "@/components/payroll/PayrollHeader";
 import { useBranchContext } from "@/lib/branchContext";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Plus, User } from "lucide-react";
@@ -55,6 +56,9 @@ export default function PayslipsPage() {
                     </button>
                 </div>
 
+                {loading ? (
+                    <TableSkeleton rows={5} cols={4} />
+                ) : (
                 <div className="bg-[#1E293B] border border-gray-700 rounded-lg overflow-hidden">
                     <table className="w-full text-left text-sm text-gray-400">
                         <thead className="bg-gray-800 text-gray-200 uppercase font-medium">
@@ -94,6 +98,7 @@ export default function PayslipsPage() {
                         </tbody>
                     </table>
                 </div>
+                )}
             </div>
         </div>
     );

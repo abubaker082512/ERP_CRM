@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import ActivityHistory from '@/components/shared/ActivityHistory';
+import { KanbanSkeleton } from '@/components/shared/Skeletons';
 import * as XLSX from 'xlsx';
 
 type Lead = {
@@ -552,7 +553,8 @@ export default function CRMPage() {
             )}
 
             <div className="flex-1 overflow-x-auto overflow-y-auto p-4">
-                {activeView === 'pipeline' && (
+                {loading && <KanbanSkeleton columns={4} />}
+                {!loading && activeView === 'pipeline' && (
                     <div className="flex h-full gap-4 min-w-max pb-2">
                         {stages.map((stage) => {
                             const stageOpps = leads.filter(

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PayrollHeader from "@/components/payroll/PayrollHeader";
 import { useBranchContext } from "@/lib/branchContext";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 import { Plus, Calendar } from "lucide-react";
 
 type PayrollRun = {
@@ -69,7 +70,7 @@ export default function PayrollRunsPage() {
                 </div>
 
                 {loading ? (
-                    <div className="text-gray-400 py-12 text-center">Loading payroll runs...</div>
+                    <TableSkeleton rows={4} cols={5} />
                 ) : runs.length === 0 ? (
                     <div className="bg-[#1E293B] border border-gray-700 rounded-xl p-12 text-center max-w-xl mx-auto mt-8">
                         <Calendar size={48} className="text-purple-400 mx-auto mb-4" />
