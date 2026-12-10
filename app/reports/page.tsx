@@ -448,9 +448,25 @@ export default function ReportsPage() {
       fInvoices.filter((i) => {
         if (i.status === "void") return false;
         const ref = String(i.reference || i.orderRef || i.order_id || "").toLowerCase();
-        const numTail = String(i.number || "").split("/").pop()?.toLowerCase() || "";
+        const invNum = String(i.number || i.name || "").toLowerCase();
+        const numTail = invNum.split("/").pop() || "";
+        const desc = String(i.description || "").toLowerCase();
+        const invPartner = String(i.partner || i.customer || i.customer_name || "").toLowerCase();
+        const invAmt = Number(i.amount) || 0;
         if (ref && salesOrderRefs.has(ref)) return false;
         if (numTail && fSales.some((o) => String(o.name || "").toLowerCase().endsWith(numTail))) return false;
+        if (desc && fSales.some((o) => o.name && desc.includes(String(o.name).toLowerCase()))) return false;
+        if (
+          invAmt > 0 &&
+          fSales.some(
+            (o) =>
+              (o.state === "invoiced" || o.state === "paid" || o.invoiceNumber) &&
+              Math.abs(Number(o.amount_total ?? o.total ?? o.amount ?? 0) - invAmt) < 0.01 &&
+              (!invPartner || String(o.customer_name || o.customer || "").toLowerCase() === invPartner)
+          )
+        ) {
+          return false;
+        }
         return true;
       }),
     [fInvoices, fSales, salesOrderRefs]
@@ -468,12 +484,26 @@ export default function ReportsPage() {
       fBills.filter((b) => {
         if (b.status === "void") return false;
         const ref = String(b.reference || b.poNumber || b.po_id || "").toLowerCase();
+        const billNum = String(b.number || b.name || "").toLowerCase();
+        const desc = String(b.description || "").toLowerCase();
+        const billAmt = Number(b.amount) || 0;
         if (ref && poRefs.has(ref)) return false;
+        if (desc && fPurchases.some((p) => p.poNumber && desc.includes(String(p.poNumber).toLowerCase()))) return false;
         if (
           fPurchases.some(
             (p) =>
               p.billNumber &&
-              String(p.billNumber).toLowerCase() === String(b.number || b.name || "").toLowerCase()
+              String(p.billNumber).toLowerCase() === billNum
+          )
+        ) {
+          return false;
+        }
+        if (
+          billAmt > 0 &&
+          fPurchases.some(
+            (p) =>
+              (p.status === "billed" || p.status === "received" || p.billNumber) &&
+              Math.abs(Number(p.amount_total ?? p.totalAmount ?? p.total ?? p.amount ?? 0) - billAmt) < 0.01
           )
         ) {
           return false;
@@ -1672,17 +1702,17 @@ export default function ReportsPage() {
                     {[...fPurchases, ...fBills].slice(0, 20).map((b, idx) => (
                       <tr key={b.id || idx}>
                         <td className="py-2.5 px-3 font-mono text-amber-300">
-                          {b.name || b.number || b.id}
+                          {b.poNumber || b.name || b.number || b.id}
                         </td>
                         <td className="py-2.5 px-3 text-white">
-                          {b.vendor || b.vendor_name || "Supplier"}
+                          {b.vendorName || b.vendor || b.vendor_name || "Supplier"}
                         </td>
                         <td className="py-2.5 px-3 text-gray-300">
                           {b.state || b.status || "open"}
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-amber-400">
                           {currencySymbol}
-                          {Number(b.amount_total ?? b.amount ?? 0).toLocaleString()}
+                          {Number(b.amount_total ?? b.totalAmount ?? b.total ?? b.amount ?? 0).toLocaleString()}
                         </td>
                       </tr>
                     ))}

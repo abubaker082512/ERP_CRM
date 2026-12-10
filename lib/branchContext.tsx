@@ -520,8 +520,12 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
           const parsedUser = rawUser ? JSON.parse(rawUser) : {};
           const defaultCompany = parsedUser?.company_name || parsedUser?.name || "My Workspace";
           const defaultIndustry = getIndustryById(parsedUser?.industry_id || GLOBAL_INDUSTRIES[0].id);
+          const invitedMods =
+            Array.isArray(parsedUser?.allowed_modules) && !parsedUser.allowed_modules.includes("*")
+              ? parsedUser.allowed_modules.map((m: string) => (m.startsWith("/") ? m : `/${m}`))
+              : null;
           const defaultBranch: BusinessBranch = {
-            id: `CLS-${info.userKey.slice(0, 6).toUpperCase()}-${parsedUser?.account_type === "company" ? "HQ01" : "SOLO"}`,
+            id: parsedUser?.company_id || `CLS-${info.userKey.slice(0, 6).toUpperCase()}-${parsedUser?.account_type === "company" ? "HQ01" : "SOLO"}`,
             name: defaultCompany,
             code: "HQ-01",
             industryId: defaultIndustry.id,
@@ -529,7 +533,7 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
             operationMode: "Standard",
             location: "Global",
             currency: "USD",
-            enabledModules: [
+            enabledModules: invitedMods || [
               "/dashboard", "/crm", "/sales", "/accounting", "/inventory",
               "/employees", "/team", "/approvals", "/reports", "/settings",
             ],
