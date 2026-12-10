@@ -49,11 +49,13 @@ export default function NewQuotationPage() {
     // Load local POS / Inventory items for quick selection
     try {
       const posRaw = localStorage.getItem(getEntityStorageKey("pos_products"));
+      const invProdRaw = localStorage.getItem(getEntityStorageKey("inventory_products"));
       const invRaw = localStorage.getItem(getEntityStorageKey("inventory"));
       const posItems = posRaw ? JSON.parse(posRaw) : [];
+      const invProdItems = invProdRaw ? JSON.parse(invProdRaw) : [];
       const invItems = invRaw ? JSON.parse(invRaw) : [];
       const combined: { name: string; sku: string; price: number; uom: string }[] = [];
-      for (const p of [...posItems, ...invItems]) {
+      for (const p of [...posItems, ...invProdItems, ...invItems]) {
         if (p?.name && !combined.some((c) => c.name === p.name)) {
           combined.push({
             name: p.name,
