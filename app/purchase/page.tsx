@@ -35,11 +35,11 @@ export default function PurchasePage() {
 
   // Create PO Modal
   const [isPoModalOpen, setIsPoModalOpen] = useState(false);
-  const [vendorName, setVendorName] = useState("Global Fresh & FMCG Distributors");
+  const [vendorName, setVendorName] = useState("");
   const [warehouse, setWarehouse] = useState("Main Storefront / Warehouse");
   const [poStatus, setPoStatus] = useState<"draft" | "confirmed">("confirmed");
   const [lines, setLines] = useState([
-    { sku: "8901001", name: "Organic Whole Milk 1L", quantity: 50, uom: "Units", unitCost: 2.4 },
+    { sku: "", name: "", quantity: 1, uom: "Units", unitCost: 0 },
   ]);
 
   // Add Vendor Modal

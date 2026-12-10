@@ -1669,17 +1669,60 @@ export default function MultiIndustrySalesHubPage() {
 
               {/* Line Items */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="font-bold">Order Line Items *</label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFormLines([...formLines, { name: "", sku: "", quantity: 1, uom: "Units", unitPrice: 0 }])
-                    }
-                    className="text-purple-400 font-bold hover:underline cursor-pointer"
-                  >
-                    + Add Line Item
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {(() => {
+                      let catalogItems: any[] = [];
+                      try {
+                        const rawInv = localStorage.getItem(getEntityStorageKey("inventory_products"));
+                        if (rawInv) {
+                          const parsed = JSON.parse(rawInv);
+                          if (Array.isArray(parsed)) catalogItems = parsed;
+                        }
+                      } catch {}
+                      if (catalogItems.length === 0) return null;
+                      return (
+                        <select
+                          defaultValue=""
+                          onChange={(e) => {
+                            const picked = catalogItems.find((p) => p.id === e.target.value || p.sku === e.target.value);
+                            if (!picked) return;
+                            const newLine = {
+                              name: picked.name,
+                              sku: picked.sku || "",
+                              quantity: 1,
+                              uom: picked.uom || "Units",
+                              unitPrice: Number(picked.unit_price ?? picked.price ?? 0),
+                            };
+                            if (formLines.length === 1 && !formLines[0].name.trim()) {
+                              setFormLines([newLine]);
+                            } else {
+                              setFormLines([...formLines, newLine]);
+                            }
+                            e.target.value = "";
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-black/40 border border-purple-500/40 text-purple-300 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <option value="">+ Pick Product / Service from Catalog</option>
+                          {catalogItems.map((p) => (
+                            <option key={p.id || p.sku} value={p.id || p.sku}>
+                              {p.name} ({p.sku}) — {currencySymbol}{Number(p.unit_price ?? p.price ?? 0)}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormLines([...formLines, { name: "", sku: "", quantity: 1, uom: "Units", unitPrice: 0 }])
+                      }
+                      className="text-purple-400 font-bold hover:underline cursor-pointer"
+                    >
+                      + Add Line Item
+                    </button>
+                  </div>
                 </div>
                 {formLines.map((ln, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center">

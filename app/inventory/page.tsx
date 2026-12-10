@@ -49,8 +49,9 @@ export type Product = {
     name: string;
     sku: string;
     barcode?: string;
+    productType?: "stockable" | "service" | "consumable";
     quantity: number;
-    uom: string; // Unit of Measure e.g. "Pcs", "Boxes", "Rolls", "Sets", "Kg"
+    uom: string; // Unit of Measure e.g. "Pcs", "Boxes", "Rolls", "Sets", "Kg", "Hours"
     min_quantity: number;
     unit_price: number;
     cost_price: number;
@@ -188,7 +189,10 @@ const UOM_OPTIONS = [
     "Packs",
     "Kg (Kilograms)",
     "Meters",
-    "Licenses"
+    "Licenses",
+    "Hours",
+    "Days",
+    "Sessions"
 ];
 
 export default function InventoryPage() {
@@ -213,6 +217,7 @@ export default function InventoryPage() {
     const [newProdName, setNewProdName] = useState("");
     const [newProdSku, setNewProdSku] = useState("");
     const [newProdBarcode, setNewProdBarcode] = useState("");
+    const [newProdType, setNewProdType] = useState<"stockable" | "service" | "consumable">("stockable");
     const [newProdUom, setNewProdUom] = useState("Pcs");
     const [newProdCategory, setNewProdCategory] = useState("Hardware & Devices");
     const [newProdWarehouse, setNewProdWarehouse] = useState(WAREHOUSES[0]);
@@ -302,18 +307,26 @@ export default function InventoryPage() {
         if (!newProdName.trim()) return;
 
         const generatedSku = newProdSku.trim() || `SKU-${Date.now().toString().slice(-6)}`;
-        const cleanUom = newProdUom.split(" ")[0]; // "Pcs", "Boxes", etc.
+        const cleanUom = newProdUom.split(" ")[0]; // "Pcs", "Boxes", "Hours", etc.
+        const isService = newProdType === "service";
         const status: "in_stock" | "low_stock" | "out_of_stock" =
-            newProdQty <= 0 ? "out_of_stock" : newProdQty <= newProdMinQty ? "low_stock" : "in_stock";
+            isService
+                ? "in_stock"
+                : newProdQty <= 0
+                ? "out_of_stock"
+                : newProdQty <= newProdMinQty
+                ? "low_stock"
+                : "in_stock";
 
         const newProduct: Product = {
             id: `prod_${Date.now()}`,
             name: newProdName,
             sku: generatedSku,
             barcode: newProdBarcode || `89345${Math.floor(1000000 + Math.random() * 9000000)}`,
-            quantity: Number(newProdQty),
+            productType: newProdType,
+            quantity: isService ? 0 : Number(newProdQty),
             uom: cleanUom,
-            min_quantity: Number(newProdMinQty),
+            min_quantity: isService ? 0 : Number(newProdMinQty),
             unit_price: Number(newProdPrice),
             cost_price: Number(newProdCost),
             category: newProdCategory,
@@ -1133,6 +1146,34 @@ export default function InventoryPage() {
                                             <option key={w} value={w}>{w}</option>
                                         ))}
                                     </select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-1">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-300 mb-1">Item Type</label>
+                                    <select
+                                        value={newProdType}
+                                        onChange={(e) => {
+                                            const t = e.target.value as "stockable" | "service" | "consumable";
+                                            setNewProdType(t);
+                                            if (t === "service") {
+                                                setNewProdUom("Hours");
+                                                setNewProdQty(0);
+                                                setNewProdMinQty(0);
+                                            }
+                                        }}
+                                        className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                                    >
+                                        <option value="stockable">Stockable Product</option>
+                                        <option value="service">Service (Non-Inventory)</option>
+                                        <option value="consumable">Consumable</option>
+                                    </select>
+                                </div>
+                                <div className="sm:col-span-2 flex items-end text-[11px] text-gray-400 pb-2">
+                                    {newProdType === "service"
+                                        ? "Services do not trigger Out-of-Stock or Reorder alerts."
+                                        : "Tracked in warehouse inventory with reorder alerts."}
                                 </div>
                             </div>
 

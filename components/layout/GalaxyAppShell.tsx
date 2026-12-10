@@ -35,6 +35,43 @@ const navItems = [
     { name: 'SaaS Admin', icon: ShieldCheck, href: '/super-admin' },
 ];
 
+const UNIVERSAL_SIDEBAR_HREFS = new Set([
+    '/apps',
+    '/dashboard',
+    '/tasks',
+    '/approvals',
+    '/discuss',
+    '/calendar',
+    '/knowledge',
+    '/settings',
+]);
+
+function matchesAllowedModuleList(href: string, allowed: string[]): boolean {
+    if (allowed.includes('*')) return true;
+    const cleanHref = href.replace(/^\//, '').toLowerCase();
+    const rootSeg = cleanHref.split('/')[0];
+    return allowed.some((m) => {
+        const cleanMod = String(m).replace(/^\//, '').toLowerCase();
+        return cleanHref === cleanMod || rootSeg === cleanMod || cleanHref.startsWith(`${cleanMod}/`);
+    });
+}
+
+function getRestrictedUserModules(): string[] | null {
+    if (typeof window === 'undefined') return null;
+    try {
+        const raw = localStorage.getItem('user');
+        if (!raw) return null;
+        const u = JSON.parse(raw);
+        const role = String(u?.role || 'owner').toLowerCase();
+        const isOwnerOrAdmin = role === 'owner' || role === 'admin' || role === 'super_admin';
+        const mods = Array.isArray(u?.allowed_modules) ? u.allowed_modules : null;
+        if (!isOwnerOrAdmin && mods && !mods.includes('*')) {
+            return mods;
+        }
+    } catch {}
+    return null;
+}
+
 function SidebarNavItems({
     pathname,
     isSidebarOpen,
@@ -45,11 +82,38 @@ function SidebarNavItems({
     isAdmin: boolean;
 }) {
     const { getBadgeForHref, totalUnread } = useNotifications();
+    const { activeBranch } = useBranchContext();
     const { isLight } = useTheme();
+    const [rbacModules, setRbacModules] = useState<string[] | null>(null);
+
+    useEffect(() => {
+        const sync = () => setRbacModules(getRestrictedUserModules());
+        sync();
+        window.addEventListener('beraxis_auth_changed', sync);
+        return () => window.removeEventListener('beraxis_auth_changed', sync);
+    }, []);
+
+    const enabledMods = activeBranch?.enabledModules;
+
     return (
         <nav className="px-2.5 space-y-1.5 flex-1 overflow-y-auto scrollbar-none pb-28">
             {navItems
-                .filter((item) => item.name !== 'SaaS Admin' || isAdmin)
+                .filter((item) => {
+                    if (item.name === 'SaaS Admin' && !isAdmin) return false;
+                    if (rbacModules) {
+                        if (item.href === '/apps') return true;
+                        return matchesAllowedModuleList(item.href, rbacModules);
+                    }
+                    if (
+                        enabledMods &&
+                        enabledMods.length > 0 &&
+                        !UNIVERSAL_SIDEBAR_HREFS.has(item.href) &&
+                        item.name !== 'SaaS Admin'
+                    ) {
+                        return enabledMods.includes(item.href) || enabledMods.some((m) => item.href.startsWith(`${m}/`));
+                    }
+                    return true;
+                })
                 .map((item) => {
                     const isActive =
                         pathname === item.href ||
@@ -134,6 +198,14 @@ function SidebarPlanInfo() {
 
 function WorkspaceModuleGuard({ pathname, children }: { pathname: string; children: React.ReactNode }) {
     const { hasSelectedIndustry, isFreePlan, freeSelectedApp, isModuleEnabled } = useBranchContext();
+    const [rbacModules, setRbacModules] = useState<string[] | null>(null);
+
+    useEffect(() => {
+        const sync = () => setRbacModules(getRestrictedUserModules());
+        sync();
+        window.addEventListener('beraxis_auth_changed', sync);
+        return () => window.removeEventListener('beraxis_auth_changed', sync);
+    }, []);
 
     // If pathname is a public or legal page, never block with an entity setup modal
     const isPublic =
@@ -184,7 +256,34 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
         pathname.startsWith('/recruitment/apply');
 
     if (isPublic) {
-        return <>{children}</>;
+        if (rbacModules && pathname !== '/apps' && !matchesAllowedModuleList(pathname, rbacModules)) {
+        return (
+            <div className="min-h-[80vh] flex items-center justify-center p-6 text-white">
+                <div className="max-w-lg w-full bg-[#0F172A] border border-rose-500/40 rounded-3xl p-8 text-center shadow-2xl space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto">
+                        <ShieldCheck size={28} />
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-bold uppercase">
+                        🔒 Role-Based Access Restricted
+                    </div>
+                    <h2 className="text-xl font-black text-white">Module Not Assigned to Your Role</h2>
+                    <p className="text-xs text-gray-300 leading-relaxed">
+                        Your administrator has restricted your account to specific assigned apps. You do not have permission to access <strong className="text-white">{pathname}</strong>.
+                    </p>
+                    <div className="pt-2">
+                        <Link
+                            href="/apps"
+                            className="inline-flex items-center justify-center py-2.5 px-5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition-all"
+                        >
+                            ← Back to My Assigned Apps
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return <>{children}</>;
     }
 
     // Always allow Settings, AI, Billing, Team, Approvals, Tasks, Discuss, Calendar, Super Admin, and Leads Pool
@@ -228,6 +327,33 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
                             className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold text-xs shadow-lg shadow-amber-600/30 transition-all"
                         >
                             Upgrade Plan →
+                        </Link>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    if (rbacModules && pathname !== '/apps' && !matchesAllowedModuleList(pathname, rbacModules)) {
+        return (
+            <div className="min-h-[80vh] flex items-center justify-center p-6 text-white">
+                <div className="max-w-lg w-full bg-[#0F172A] border border-rose-500/40 rounded-3xl p-8 text-center shadow-2xl space-y-4">
+                    <div className="w-14 h-14 rounded-2xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto">
+                        <ShieldCheck size={28} />
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-bold uppercase">
+                        🔒 Role-Based Access Restricted
+                    </div>
+                    <h2 className="text-xl font-black text-white">Module Not Assigned to Your Role</h2>
+                    <p className="text-xs text-gray-300 leading-relaxed">
+                        Your administrator has restricted your account to specific assigned apps. You do not have permission to access <strong className="text-white">{pathname}</strong>.
+                    </p>
+                    <div className="pt-2">
+                        <Link
+                            href="/apps"
+                            className="inline-flex items-center justify-center py-2.5 px-5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition-all"
+                        >
+                            ← Back to My Assigned Apps
                         </Link>
                     </div>
                 </div>

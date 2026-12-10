@@ -135,7 +135,7 @@ function OrgTreeBranch({
 }
 
 export default function TeamManagementPage() {
-  const { activeBranch, getEntityStorageKey } = useBranchContext();
+  const { activeBranch, branches, getEntityStorageKey } = useBranchContext();
   const activeCompanyId = activeBranch?.id || "CMP-001";
   const [quota, setQuota] = useState<MultiCompanyQuota>(INITIAL_QUOTA);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -288,6 +288,7 @@ export default function TeamManagementPage() {
   // Invite Form State
   const [invName, setInvName] = useState("");
   const [invEmail, setInvEmail] = useState("");
+  const [invPassword, setInvPassword] = useState("Beraxis@1234");
   const [invRole, setInvRole] = useState<Role>("Specialist");
   const [invDept, setInvDept] = useState("Operations & Sales");
   const [invOfficeName, setInvOfficeName] = useState("HQ Main Floor");
@@ -317,15 +318,37 @@ export default function TeamManagementPage() {
     setTimeout(() => setToastMsg(null), 4500);
   };
 
-  // Re-sync quota metrics based on active members
+  // Re-sync quota metrics & real branches from BranchContext
   useEffect(() => {
     const activeMembers = members.filter((m) => m.status !== "deactivated");
-    setQuota((prev) => ({
-      ...prev,
-      assignedSeats: activeMembers.length,
-      availableSeats: Math.max(0, prev.totalSeats - activeMembers.length),
-    }));
-  }, [members]);
+    setQuota((prev) => {
+      const mappedCompanies: CompanyEntity[] =
+        branches && branches.length > 0
+          ? branches.map((b, idx) => ({
+              id: b.id,
+              name: b.name,
+              code: (b.name || "WS").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "WS",
+              industry: (b as any).industryName || b.industryId || "Business Operations",
+              currency: b.currency || "USD ($)",
+              timezone: "UTC",
+              isPrimary: idx === 0,
+              createdAt: new Date().toISOString().split("T")[0],
+            }))
+          : prev.companies;
+      return {
+        ...prev,
+        companies: mappedCompanies,
+        assignedSeats: activeMembers.length,
+        availableSeats: Math.max(0, prev.totalSeats - activeMembers.length),
+      };
+    });
+  }, [members, branches]);
+
+  useEffect(() => {
+    if (activeCompanyId) {
+      setInvCompanies((prev) => (prev.length === 1 && prev[0] === "CMP-001" ? [activeCompanyId] : prev));
+    }
+  }, [activeCompanyId]);
 
   // Handle Role Selection change inside Invite Modal
   const handleRoleSelectionChange = (newRole: Role) => {
@@ -359,7 +382,7 @@ export default function TeamManagementPage() {
   };
 
   // Submit Invite Member
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!invEmail || !invEmail.includes("@")) {
       alert("Please provide a valid company email address.");
@@ -373,20 +396,27 @@ export default function TeamManagementPage() {
       return;
     }
 
+    const loginPassword = invPassword.trim().length >= 6 ? invPassword.trim() : "Beraxis@1234";
+    let currentOwnerEmail = "";
+    try {
+      const rawU = localStorage.getItem("user");
+      if (rawU) currentOwnerEmail = JSON.parse(rawU)?.email || "";
+    } catch {}
+
     const newMember: TeamMember = {
       id: `USR-${(members.length + 1).toString().padStart(3, "0")}`,
       empCode: `EMP-${(members.length + 1).toString().padStart(4, "0")}`,
       name: invName.trim() || invEmail.split("@")[0],
-      email: invEmail.trim(),
+      email: invEmail.trim().toLowerCase(),
       role: invRole,
       department: invDept,
       officeName: invOfficeName.trim() || "HQ Main Floor",
       teamName: invTeamName.trim() || "General Team",
       biometricId: invBiometricId.trim() || `ZK-${1000 + members.length + 1}`,
       shiftName: invShiftName,
-      companyIds: invCompanies,
+      companyIds: invCompanies.length > 0 ? invCompanies : [activeCompanyId],
       reportsToId: invReportsTo,
-      allowedModules: invModules,
+      allowedModules: invModules.length > 0 ? invModules : ["crm"],
       type: "full_time",
       status: "active",
       twoFactorEnabled: false,
@@ -401,23 +431,28 @@ export default function TeamManagementPage() {
     try {
       localStorage.setItem(getEntityStorageKey("team_members"), JSON.stringify(updatedMembers));
     } catch {}
-    fetch("/api/team/members", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        companyId: activeCompanyId,
-        companyName: activeBranch?.name || "BERAXIS Workspace",
-        sendInviteEmail: true,
-        ...newMember,
-      }),
-    }).catch(() => {});
+    try {
+      await fetch("/api/team/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ownerEmail: currentOwnerEmail,
+          companyId: activeCompanyId,
+          companyName: activeBranch?.name || "BERAXIS Workspace",
+          industryId: activeBranch?.industryId,
+          password: loginPassword,
+          sendInviteEmail: true,
+          ...newMember,
+        }),
+      });
+    } catch {}
     setIsInviteOpen(false);
     setInvName("");
     setInvEmail("");
 
     showToast(
-      "Seat Assigned & Member Invited!",
-      `${newMember.name} (${newMember.email}) has been provisioned. 1 seat allocated.`
+      "Seat Assigned & Login Created!",
+      `${newMember.email} can now log in with password "${loginPassword}" (${newMember.allowedModules.join(", ")}).`
     );
   };
 
@@ -1531,6 +1566,19 @@ export default function TeamManagementPage() {
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1">Initial Login Password (min 6 chars)</label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  placeholder="Beraxis@1234"
+                  value={invPassword}
+                  onChange={(e) => setInvPassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

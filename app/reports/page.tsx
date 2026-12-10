@@ -96,6 +96,7 @@ export default function ReportsPage() {
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
   const [selectedReportId, setSelectedReportId] = useState<string>("sales");
   const [selectedFormat, setSelectedFormat] = useState<"xlsx" | "csv" | "pdf" | "json">("xlsx");
+  const [selectedExportFields, setSelectedExportFields] = useState<string[] | null>(null);
   const [toastMsg, setToastMsg] = useState("");
 
   const showToast = (msg: string) => {
@@ -240,6 +241,76 @@ export default function ReportsPage() {
         if (Array.isArray(dld.operatingCosts)) setBpoOperatingCosts(dld.operatingCosts);
       }
     } catch {}
+
+    // Hydrate live Sales, Purchase, Inventory & Accounting records from cluster APIs
+    let userEmail = "";
+    try {
+      userEmail = JSON.parse(localStorage.getItem("user") || "{}").email || "";
+    } catch {}
+    const q = `company_id=${encodeURIComponent(companyId)}&email=${encodeURIComponent(userEmail)}`;
+    try {
+      const [poRes, soRes, invRes, accRes] = await Promise.all([
+        fetch(`/api/purchase?${q}`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/sales?${q}`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/inventory?${q}`, { cache: "no-store" }).catch(() => null),
+        fetch(`/api/accounting?${q}`, { cache: "no-store" }).catch(() => null),
+      ]);
+      if (poRes && poRes.ok) {
+        const pod = await poRes.json();
+        if (Array.isArray(pod?.orders) && pod.orders.length > 0) {
+          setPurchaseOrders((prev) => {
+            const merged = [...prev];
+            pod.orders.forEach((o: any) => {
+              const key = o.id || o.poNumber;
+              if (!merged.some((m) => (m.id || m.poNumber) === key)) merged.push(o);
+            });
+            return merged;
+          });
+        }
+      }
+      if (soRes && soRes.ok) {
+        const sod = await soRes.json();
+        if (Array.isArray(sod?.orders) && sod.orders.length > 0) {
+          setSalesOrders((prev) => {
+            const merged = [...prev];
+            sod.orders.forEach((o: any) => {
+              const key = o.id || o.name;
+              if (!merged.some((m) => (m.id || m.name) === key)) merged.push(o);
+            });
+            return merged;
+          });
+        }
+      }
+      if (invRes && invRes.ok) {
+        const invd = await invRes.json();
+        if (Array.isArray(invd?.products) && invd.products.length > 0) {
+          setProducts((prev) => (prev.length > 0 ? prev : invd.products));
+        }
+      }
+      if (accRes && accRes.ok) {
+        const accd = await accRes.json();
+        if (Array.isArray(accd?.invoices) && accd.invoices.length > 0) {
+          setInvoices((prev) => {
+            const merged = [...prev];
+            accd.invoices.forEach((inv: any) => {
+              const key = inv.id || inv.number;
+              if (!merged.some((m) => (m.id || m.number) === key)) merged.push(inv);
+            });
+            return merged;
+          });
+        }
+        if (Array.isArray(accd?.bills) && accd.bills.length > 0) {
+          setBills((prev) => {
+            const merged = [...prev];
+            accd.bills.forEach((b: any) => {
+              const key = b.id || b.number;
+              if (!merged.some((m) => (m.id || m.number) === key)) merged.push(b);
+            });
+            return merged;
+          });
+        }
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -367,18 +438,59 @@ export default function ReportsPage() {
     [publicFormSubmissions, dateRange, customStartDate, customStartTime, customEndDate, customEndTime]
   );
 
-  // Core KPIs
+  // Core KPIs (de-duplicate invoices/bills already linked to SOs/POs)
+  const salesOrderRefs = useMemo(
+    () => new Set(fSales.map((o) => String(o.name || o.id || "").toLowerCase())),
+    [fSales]
+  );
+  const unlinkedInvoices = useMemo(
+    () =>
+      fInvoices.filter((i) => {
+        if (i.status === "void") return false;
+        const ref = String(i.reference || i.orderRef || i.order_id || "").toLowerCase();
+        const numTail = String(i.number || "").split("/").pop()?.toLowerCase() || "";
+        if (ref && salesOrderRefs.has(ref)) return false;
+        if (numTail && fSales.some((o) => String(o.name || "").toLowerCase().endsWith(numTail))) return false;
+        return true;
+      }),
+    [fInvoices, fSales, salesOrderRefs]
+  );
   const totalSalesRev =
     fSales.reduce((s, o) => s + (Number(o.amount_total ?? o.total ?? o.amount) || 0), 0) +
-    fInvoices.filter((i) => i.status !== "void").reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    unlinkedInvoices.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+
+  const poRefs = useMemo(
+    () => new Set(fPurchases.map((p) => String(p.poNumber || p.name || p.id || "").toLowerCase())),
+    [fPurchases]
+  );
+  const unlinkedBills = useMemo(
+    () =>
+      fBills.filter((b) => {
+        if (b.status === "void") return false;
+        const ref = String(b.reference || b.poNumber || b.po_id || "").toLowerCase();
+        if (ref && poRefs.has(ref)) return false;
+        if (
+          fPurchases.some(
+            (p) =>
+              p.billNumber &&
+              String(p.billNumber).toLowerCase() === String(b.number || b.name || "").toLowerCase()
+          )
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [fBills, fPurchases, poRefs]
+  );
   const totalPurchaseSpend =
-    fPurchases.reduce((s, p) => s + (Number(p.amount_total ?? p.total ?? p.amount) || 0), 0) +
-    fBills.filter((b) => b.status !== "void").reduce((s, b) => s + (Number(b.amount) || 0), 0);
+    fPurchases.reduce((s, p) => s + (Number(p.amount_total ?? p.totalAmount ?? p.total ?? p.amount) || 0), 0) +
+    unlinkedBills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
   const totalPayrollCost = payrollRuns.reduce(
     (s, r) => s + (Number(r.total_employer_ctc ?? r.total_gross) || 0),
     0
   );
   const netProfit = totalSalesRev - totalPurchaseSpend - totalPayrollCost;
+  const netMarginPct = totalSalesRev > 0 ? ((netProfit / totalSalesRev) * 100).toFixed(1) : "0.0";
 
   const inventoryValue = products.reduce(
     (s, p) =>
@@ -388,7 +500,9 @@ export default function ReportsPage() {
     0
   );
   const lowStockCount = products.filter(
-    (p) => Number(p.qty ?? p.quantity ?? p.stock ?? 0) <= Number(p.reorder_point ?? 5)
+    (p) =>
+      p.productType !== "service" &&
+      Number(p.qty ?? p.quantity ?? p.stock ?? 0) <= Number(p.reorder_point ?? p.min_quantity ?? 5)
   ).length;
 
   const wonDeals = fCrm.filter((l) => (l.status || "").toLowerCase() === "won");
@@ -474,8 +588,8 @@ export default function ReportsPage() {
             value: fSales.reduce((s, x) => s + (Number(x.amount_total ?? x.total ?? x.amount) || 0), 0),
           },
           {
-            name: "Invoices",
-            value: fInvoices.reduce((s, x) => s + (Number(x.amount) || 0), 0),
+            name: "Standalone Invoices",
+            value: unlinkedInvoices.reduce((s, x) => s + (Number(x.amount) || 0), 0),
           },
           {
             name: "CRM Won",
@@ -486,11 +600,11 @@ export default function ReportsPage() {
         return [
           {
             name: "Purchase Orders",
-            value: fPurchases.reduce((s, x) => s + (Number(x.amount_total ?? x.amount) || 0), 0),
+            value: fPurchases.reduce((s, x) => s + (Number(x.amount_total ?? x.totalAmount ?? x.amount) || 0), 0),
           },
           {
-            name: "Vendor Bills",
-            value: fBills.reduce((s, x) => s + (Number(x.amount) || 0), 0),
+            name: "Standalone Bills",
+            value: unlinkedBills.reduce((s, x) => s + (Number(x.amount) || 0), 0),
           },
         ];
       case "inventory":
@@ -932,11 +1046,25 @@ export default function ReportsPage() {
   };
 
   // Download any specific report in Excel (.xls), CSV (.csv), PDF (Print/Save), or JSON (.json)
+  // Respects custom column selection (selectedExportFields) and active date/time range!
   const handleDownloadSpecificReport = (
     reportKey: string,
-    format: "xlsx" | "csv" | "pdf" | "json"
+    format: "xlsx" | "csv" | "pdf" | "json",
+    fieldsOverride?: string[] | null
   ) => {
-    const spec = buildSpecificReportSpec(reportKey);
+    const rawSpec = buildSpecificReportSpec(reportKey);
+    const activeFields = (fieldsOverride ?? selectedExportFields)?.filter((f) =>
+      rawSpec.headers.includes(f)
+    );
+    const colIndices =
+      activeFields && activeFields.length > 0
+        ? activeFields.map((f) => rawSpec.headers.indexOf(f))
+        : rawSpec.headers.map((_, i) => i);
+    const spec = {
+      ...rawSpec,
+      headers: colIndices.map((i) => rawSpec.headers[i]),
+      rows: rawSpec.rows.map((row) => colIndices.map((i) => row[i] ?? "")),
+    };
     if (format === "xlsx") {
       exportToExcel(spec.filename, spec.headers, spec.rows, spec.title.slice(0, 28));
       showToast(`📊 Downloaded "${spec.title}" as Excel (.xls)`);
@@ -1255,8 +1383,12 @@ export default function ReportsPage() {
             <div className="text-xl font-black text-blue-400 mt-1">{employees.length} Staff</div>
           </div>
           <div className="beraxis-glass-dock p-4">
-            <div className="text-[10px] font-bold uppercase text-gray-400">Call Center AHT</div>
-            <div className="text-xl font-black text-pink-400 mt-1">{ahtFormatted}</div>
+            <div className="text-[10px] font-bold uppercase text-gray-400">
+              {industryId === "call_center" ? "Call Center AHT" : "Net Margin %"}
+            </div>
+            <div className="text-xl font-black text-pink-400 mt-1">
+              {industryId === "call_center" ? ahtFormatted : `${netMarginPct}%`}
+            </div>
           </div>
         </div>
 
@@ -1316,6 +1448,26 @@ export default function ReportsPage() {
                     {fSales.length > 0 ? Math.round(totalSalesRev / fSales.length).toLocaleString() : 0}
                   </div>
                 </div>
+              </div>
+              <div className="h-60 w-full bg-black/20 border border-white/10 rounded-2xl p-4">
+                <div className="text-[11px] font-bold uppercase text-gray-400 mb-2">
+                  Real-Time Sales &amp; Revenue Breakdown ({activePeriodLabel})
+                </div>
+                <ResponsiveContainer width="100%" height="88%">
+                  <BarChart
+                    data={[
+                      { name: "Sales Orders", value: fSales.reduce((s, o) => s + (Number(o.amount_total ?? o.total ?? o.amount) || 0), 0) },
+                      { name: "Unlinked Invoices", value: unlinkedInvoices.reduce((s, i) => s + (Number(i.amount) || 0), 0) },
+                      { name: "CRM Won", value: wonDeals.reduce((s, d) => s + (Number(d.expected_revenue) || 0), 0) },
+                    ]}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -1389,6 +1541,25 @@ export default function ReportsPage() {
                     {inventoryValue.toLocaleString()}
                   </div>
                 </div>
+              </div>
+              <div className="h-60 w-full bg-black/20 border border-white/10 rounded-2xl p-4">
+                <div className="text-[11px] font-bold uppercase text-gray-400 mb-2">
+                  Top Inventory Valuation by SKU
+                </div>
+                <ResponsiveContainer width="100%" height="88%">
+                  <BarChart
+                    data={products.slice(0, 8).map((p) => ({
+                      name: String(p.name || p.sku || "SKU").slice(0, 16),
+                      value: Number(p.qty ?? p.quantity ?? p.stock ?? 0) * Number(p.cost ?? p.cost_price ?? p.price ?? 0),
+                    }))}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={10} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -1467,6 +1638,25 @@ export default function ReportsPage() {
                     {totalPurchaseSpend.toLocaleString()}
                   </div>
                 </div>
+              </div>
+              <div className="h-60 w-full bg-black/20 border border-white/10 rounded-2xl p-4">
+                <div className="text-[11px] font-bold uppercase text-gray-400 mb-2">
+                  Procurement &amp; Vendor Spend Breakdown
+                </div>
+                <ResponsiveContainer width="100%" height="88%">
+                  <BarChart
+                    data={[
+                      { name: "Purchase Orders", value: fPurchases.reduce((s, p) => s + (Number(p.amount_total ?? p.totalAmount ?? p.total ?? p.amount) || 0), 0) },
+                      { name: "Standalone Bills", value: unlinkedBills.reduce((s, b) => s + (Number(b.amount) || 0), 0) },
+                    ]}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -1552,7 +1742,31 @@ export default function ReportsPage() {
                     {currencySymbol}
                     {netProfit.toLocaleString()}
                   </div>
+                  <div className="text-[11px] text-cyan-200/80 mt-1 font-bold">
+                    Net Margin: {netMarginPct}%
+                  </div>
                 </div>
+              </div>
+              <div className="h-64 w-full bg-black/20 border border-white/10 rounded-2xl p-4">
+                <div className="text-[11px] font-bold uppercase text-gray-400 mb-2">
+                  Real-Time Net Profit &amp; Cost Analysis ({activePeriodLabel})
+                </div>
+                <ResponsiveContainer width="100%" height="88%">
+                  <BarChart
+                    data={[
+                      { name: "Gross Revenue", value: totalSalesRev },
+                      { name: "Purchases & COGS", value: totalPurchaseSpend },
+                      { name: "Payroll & CTC", value: totalPayrollCost },
+                      { name: "Net Profit", value: Math.max(0, netProfit) },
+                    ]}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#06b6d4" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
             </div>
           )}
@@ -1722,6 +1936,25 @@ export default function ReportsPage() {
                     {crmPipelineVal.toLocaleString()}
                   </div>
                 </div>
+              </div>
+              <div className="h-60 w-full bg-black/20 border border-white/10 rounded-2xl p-4">
+                <div className="text-[11px] font-bold uppercase text-gray-400 mb-2">
+                  CRM Deals by Pipeline Stage
+                </div>
+                <ResponsiveContainer width="100%" height="88%">
+                  <BarChart
+                    data={["New", "Qualified", "Proposition", "Won", "Lost"].map((st) => ({
+                      name: st,
+                      value: fCrm.filter((l) => (l.status || "").toLowerCase() === st.toLowerCase()).length,
+                    }))}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#a855f7" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -1948,11 +2181,44 @@ export default function ReportsPage() {
                 </div>
               </div>
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-gray-400 font-bold mr-1">Export Fields:</span>
+                  {buildSpecificReportSpec("custom_builder").headers.map((col) => {
+                    const isChecked = !selectedExportFields || selectedExportFields.includes(col);
+                    return (
+                      <label
+                        key={col}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-200 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            const allCols = buildSpecificReportSpec("custom_builder").headers;
+                            const current = selectedExportFields ?? allCols;
+                            if (current.includes(col)) {
+                              const next = current.filter((c) => c !== col);
+                              if (next.length > 0) setSelectedExportFields(next);
+                            } else {
+                              setSelectedExportFields([...current, col]);
+                            }
+                          }}
+                        />
+                        <span>{col}</span>
+                      </label>
+                    );
+                  })}
+                </div>
                 {renderSectionDownloadBar("custom_builder", `Custom ${customSource.toUpperCase()} Report`)}
               </div>
 
               <div className="h-72 w-full bg-black/20 border border-white/10 rounded-2xl p-4">
+                {customReportData.every((d) => Number(d.value || 0) === 0) ? (
+                  <div className="h-full flex items-center justify-center text-xs text-gray-400">
+                    No {customSource.replace("_", " ")} data recorded for {activePeriodLabel}. Adjust your date filter to view chart trends.
+                  </div>
+                ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   {customChartType === "bar" ? (
                     <BarChart data={customReportData}>
@@ -2002,6 +2268,7 @@ export default function ReportsPage() {
                     </PieChart>
                   )}
                 </ResponsiveContainer>
+                )}
               </div>
             </div>
           )}
@@ -2131,10 +2398,57 @@ export default function ReportsPage() {
                 )}
               </div>
 
-              {/* 3. Choose File Format */}
+              {/* 3. Choose Specific Fields / Columns */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block font-bold text-gray-300">
+                    3. Select Specific Fields / Columns
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedExportFields(null)}
+                    className="text-[11px] text-cyan-400 hover:underline cursor-pointer font-semibold"
+                  >
+                    Select All Fields
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2 p-3 rounded-xl bg-black/40 border border-white/10 max-h-28 overflow-y-auto">
+                  {buildSpecificReportSpec(selectedReportId).headers.map((col) => {
+                    const checked = !selectedExportFields || selectedExportFields.includes(col);
+                    return (
+                      <label
+                        key={col}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer ${
+                          checked
+                            ? "bg-purple-600/20 border-purple-500/50 text-white"
+                            : "bg-black/30 border-white/10 text-gray-400"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const allCols = buildSpecificReportSpec(selectedReportId).headers;
+                            const current = selectedExportFields ?? allCols;
+                            if (current.includes(col)) {
+                              const next = current.filter((c) => c !== col);
+                              if (next.length > 0) setSelectedExportFields(next);
+                            } else {
+                              setSelectedExportFields([...current, col]);
+                            }
+                          }}
+                        />
+                        <span>{col}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 4. Choose File Format */}
               <div>
                 <label className="block font-bold text-gray-300 mb-2">
-                  3. Select Download Format
+                  4. Select Download Format
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[

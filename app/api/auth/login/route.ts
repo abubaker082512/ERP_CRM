@@ -51,6 +51,9 @@ export async function POST(request: NextRequest) {
         seats: meta.seats !== undefined ? Number(meta.seats) : undefined,
         industry_id: meta.industry_id || undefined,
         industry_name: meta.industry_name || undefined,
+        company_id: meta.company_id || undefined,
+        allowed_modules: Array.isArray(meta.allowed_modules) ? meta.allowed_modules : undefined,
+        invited_by: meta.invited_by || undefined,
         user_metadata: meta,
       },
     });

@@ -260,6 +260,24 @@ export default function AppsDashboardPage() {
     const [appSearch, setAppSearch] = useState("");
     const [showLaunchpad, setShowLaunchpad] = useState(false);
     const [bentoStats, setBentoStats] = useState({ revenue: 0, netProfit: 0, invoices: 0, staffAndTickets: 0 });
+    const [rbacAllowedModules, setRbacAllowedModules] = useState<string[] | null>(null);
+
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem("user");
+            if (raw) {
+                const u = JSON.parse(raw);
+                const role = String(u?.role || "owner").toLowerCase();
+                const isOwnerOrAdmin = role === "owner" || role === "admin" || role === "super_admin";
+                const mods = Array.isArray(u?.allowed_modules) ? u.allowed_modules : null;
+                if (!isOwnerOrAdmin && mods && !mods.includes("*")) {
+                    setRbacAllowedModules(mods);
+                } else {
+                    setRbacAllowedModules(null);
+                }
+            }
+        } catch {}
+    }, []);
 
     useEffect(() => {
         if (typeof document !== "undefined") {
@@ -539,7 +557,17 @@ export default function AppsDashboardPage() {
                           activeCompanyModules.some(m => app.href.startsWith(`${m}/`))
                   )
         : []
-    ).sort((a, b) => (a.href === "/dashboard" ? -1 : b.href === "/dashboard" ? 1 : 0));
+    )
+        .filter(app => {
+            if (!rbacAllowedModules) return true;
+            const cleanHref = app.href.replace(/^\//, "").toLowerCase();
+            const rootSeg = cleanHref.split("/")[0];
+            return rbacAllowedModules.some(m => {
+                const cleanMod = String(m).replace(/^\//, "").toLowerCase();
+                return cleanHref === cleanMod || rootSeg === cleanMod || cleanHref.startsWith(`${cleanMod}/`);
+            });
+        })
+        .sort((a, b) => (a.href === "/dashboard" ? -1 : b.href === "/dashboard" ? 1 : 0));
 
     const chosenInd = getIndustryById(selectedIndId);
     const ChosenIcon = INDUSTRY_ICON_MAP[chosenInd.iconName] || Building2;

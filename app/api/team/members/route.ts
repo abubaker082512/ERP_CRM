@@ -506,6 +506,40 @@ export async function POST(req: Request) {
       });
     }
 
+    // Create/provision a real Supabase Auth login account so the invited member can sign in immediately
+    const requestedPassword = typeof body.password === "string" && body.password.trim().length >= 6
+      ? body.password.trim()
+      : "Beraxis@1234";
+    let authCreated = false;
+    if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY && body.createAuthUser !== false) {
+      try {
+        const authRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
+          method: "POST",
+          headers: sbHeaders,
+          body: JSON.stringify({
+            email: newMember.email,
+            password: requestedPassword,
+            email_confirm: true,
+            user_metadata: {
+              full_name: newMember.name,
+              name: newMember.name,
+              role: assignedRole.toLowerCase(),
+              company_id: clusterId,
+              company_name: body.companyName || body.company_name || manifest?.companyName || "Workspace",
+              industry_id: body.industryId || body.industry_id || undefined,
+              allowed_modules: perms,
+              plan: "Enterprise",
+              subscription_status: "active",
+              invited_by: ownerEmail || manifest?.ownerEmail || undefined,
+            },
+          }),
+        });
+        if (authRes.ok) {
+          authCreated = true;
+        }
+      } catch {}
+    }
+
     let inviteEmailSent = false;
     if (body.sendInviteEmail !== false && isGmailConfigured()) {
       const companyName = String(body.companyName || body.company_name || "your company workspace").trim();

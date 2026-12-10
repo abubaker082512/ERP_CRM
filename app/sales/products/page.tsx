@@ -1,5 +1,6 @@
 "use client";
 import { fetchAPI } from '@/lib/api';
+import { useBranchContext } from '@/lib/branchContext';
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
 import ViewSwitcher, { ViewType } from "@/components/shared/ViewSwitcher";
 import { useEffect, useState } from "react";
@@ -29,16 +30,39 @@ type Product = {
 
 export default function SalesProductsPage() {
     const router = useRouter();
+    const { activeBranch, getEntityStorageKey } = useBranchContext();
     const [products, setProducts] = useState<Product[]>([]);
     const [currentView, setCurrentView] = useState<ViewType>("list");
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         fetchProducts();
-    }, []);
+    }, [activeBranch?.id]);
 
     const fetchProducts = async () => {
         setLoading(true);
+        try {
+            const raw = localStorage.getItem(getEntityStorageKey("inventory_products"));
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    setProducts(
+                        parsed.map((p: any) => ({
+                            id: p.id || p.sku,
+                            name: p.name,
+                            default_code: p.sku,
+                            sku: p.sku,
+                            categ_id: p.category || (p.productType === "service" ? "Service" : "Product"),
+                            list_price: Number(p.unit_price ?? p.price ?? 0),
+                            standard_price: Number(p.cost_price ?? p.cost ?? 0),
+                            type: p.productType || "stockable",
+                        }))
+                    );
+                    setLoading(false);
+                    return;
+                }
+            }
+        } catch {}
         try {
             const res = await fetchAPI("/products");
             if (res.ok) {

@@ -1,6 +1,7 @@
 "use client";
 
 import StandardModuleHeader from "@/components/shared/StandardModuleHeader";
+import { useBranchContext } from "@/lib/branchContext";
 import { useState, useEffect, useRef } from "react";
 import {
     FolderKanban,
@@ -43,7 +44,25 @@ const INITIAL_TIMESHEETS: Timesheet[] = [
 ];
 
 export default function ProjectTimesheetsPage() {
+    const { activeBranch, getEntityStorageKey } = useBranchContext();
     const [timesheets, setTimesheets] = useState<Timesheet[]>(INITIAL_TIMESHEETS);
+
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem(getEntityStorageKey("project_timesheets"));
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed)) setTimesheets(parsed);
+            }
+        } catch {}
+    }, [activeBranch?.id]);
+
+    const persistTimesheets = (next: Timesheet[]) => {
+        setTimesheets(next);
+        try {
+            localStorage.setItem(getEntityStorageKey("project_timesheets"), JSON.stringify(next));
+        } catch {}
+    };
 
     // Auto-logger state
     const [isAutoTracking, setIsAutoTracking] = useState(true);
@@ -102,7 +121,7 @@ export default function ProjectTimesheetsPage() {
             is_automated: true
         };
 
-        setTimesheets([newEntry, ...timesheets]);
+        persistTimesheets([newEntry, ...timesheets]);
         setSessionSeconds(0);
         showToast(`⚡ Automatically logged ${loggedHours} hours to ${activeProject}!`);
     };
@@ -123,7 +142,7 @@ export default function ProjectTimesheetsPage() {
             is_automated: false
         };
 
-        setTimesheets([newEntry, ...timesheets]);
+        persistTimesheets([newEntry, ...timesheets]);
         setIsModalOpen(false);
         setNewDesc("");
         showToast(`✅ Manually logged ${durationNum} hours!`);
