@@ -387,8 +387,17 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
                 parsedUser.company_name = data.company_name;
                 userChanged = true;
               }
+              if (data?.role && parsedUser.role !== data.role) {
+                parsedUser.role = data.role;
+                userChanged = true;
+              }
+              if (Array.isArray(data?.allowed_modules)) {
+                parsedUser.allowed_modules = data.allowed_modules;
+                userChanged = true;
+              }
               if (userChanged) {
                 localStorage.setItem("user", JSON.stringify(parsedUser));
+                window.dispatchEvent(new Event("beraxis_auth_changed"));
               }
             }
           } catch {}

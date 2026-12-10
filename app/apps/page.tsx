@@ -263,20 +263,25 @@ export default function AppsDashboardPage() {
     const [rbacAllowedModules, setRbacAllowedModules] = useState<string[] | null>(null);
 
     useEffect(() => {
-        try {
-            const raw = localStorage.getItem("user");
-            if (raw) {
-                const u = JSON.parse(raw);
-                const role = String(u?.role || "owner").toLowerCase();
-                const isOwnerOrAdmin = role === "owner" || role === "admin" || role === "super_admin";
-                const mods = Array.isArray(u?.allowed_modules) ? u.allowed_modules : null;
-                if (!isOwnerOrAdmin && mods && !mods.includes("*")) {
-                    setRbacAllowedModules(mods);
-                } else {
-                    setRbacAllowedModules(null);
+        const sync = () => {
+            try {
+                const raw = localStorage.getItem("user");
+                if (raw) {
+                    const u = JSON.parse(raw);
+                    const role = String(u?.role || "owner").toLowerCase();
+                    const isOwnerOrAdmin = role === "owner" || role === "admin" || role === "super_admin";
+                    const mods = Array.isArray(u?.allowed_modules) ? u.allowed_modules : null;
+                    if (!isOwnerOrAdmin && mods && !mods.includes("*")) {
+                        setRbacAllowedModules(mods);
+                    } else {
+                        setRbacAllowedModules(null);
+                    }
                 }
-            }
-        } catch {}
+            } catch {}
+        };
+        sync();
+        window.addEventListener("beraxis_auth_changed", sync);
+        return () => window.removeEventListener("beraxis_auth_changed", sync);
     }, []);
 
     useEffect(() => {

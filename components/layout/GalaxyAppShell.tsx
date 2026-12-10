@@ -256,7 +256,10 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
         pathname.startsWith('/recruitment/apply');
 
     if (isPublic) {
-        if (rbacModules && pathname !== '/apps' && !matchesAllowedModuleList(pathname, rbacModules)) {
+        return <>{children}</>;
+    }
+
+    if (rbacModules && pathname !== '/apps' && !matchesAllowedModuleList(pathname, rbacModules)) {
         return (
             <div className="min-h-[80vh] flex items-center justify-center p-6 text-white">
                 <div className="max-w-lg w-full bg-[#0F172A] border border-rose-500/40 rounded-3xl p-8 text-center shadow-2xl space-y-4">
@@ -281,9 +284,6 @@ function WorkspaceModuleGuard({ pathname, children }: { pathname: string; childr
                 </div>
             </div>
         );
-    }
-
-    return <>{children}</>;
     }
 
     // Always allow Settings, AI, Billing, Team, Approvals, Tasks, Discuss, Calendar, Super Admin, and Leads Pool

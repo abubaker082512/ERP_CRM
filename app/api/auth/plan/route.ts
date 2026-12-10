@@ -48,8 +48,11 @@ export async function GET(request: NextRequest) {
         let resolvedTier = mapPlanToTier(meta.plan, meta.subscription_status);
         let inheritedFromCompany: string | null = null;
 
-        // If user is on Free tier personally, check if they hold an ACTIVE seat in a Corporate/Paid company
-        if (resolvedTier === "free") {
+        let resolvedRole = meta.role || "owner";
+        let resolvedAllowedModules = Array.isArray(meta.allowed_modules) ? meta.allowed_modules : undefined;
+
+        // If user is on Free tier OR lacks explicit allowed_modules, check company_members for active team seat + RBAC
+        if (resolvedTier === "free" || !resolvedAllowedModules) {
           try {
             const memRes = await fetch(
               `${SUPABASE_URL}/rest/v1/company_members?email=eq.${encodeURIComponent(email)}&status=eq.active&limit=1`,
@@ -64,8 +67,17 @@ export async function GET(request: NextRequest) {
             if (memRes.ok) {
               const memRows = await memRes.json();
               if (Array.isArray(memRows) && memRows.length > 0) {
-                resolvedTier = "premium";
-                inheritedFromCompany = memRows[0].company_id || null;
+                const mr = memRows[0];
+                if (resolvedTier === "free") {
+                  resolvedTier = "premium";
+                  inheritedFromCompany = mr.company_id || null;
+                }
+                if (mr.role && String(mr.role).toLowerCase() !== "owner") {
+                  resolvedRole = String(mr.role).toLowerCase();
+                }
+                if (!resolvedAllowedModules && Array.isArray(mr.allowed_modules) && mr.allowed_modules.length > 0) {
+                  resolvedAllowedModules = mr.allowed_modules;
+                }
               }
             }
           } catch {}
@@ -75,6 +87,8 @@ export async function GET(request: NextRequest) {
           {
             email,
             user_id: found.id,
+            role: resolvedRole,
+            allowed_modules: resolvedAllowedModules,
             plan: inheritedFromCompany ? "Corporate Team Seat (Owner Paid)" : (meta.plan || "One App Free"),
             subscription_status: meta.subscription_status || "free",
             resolved_tier: resolvedTier,

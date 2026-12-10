@@ -35,6 +35,43 @@ export async function POST(request: NextRequest) {
 
     const u = data.user || {};
     const meta = u.user_metadata || {};
+    const normalizedEmail = String(u.email || email).trim().toLowerCase();
+    let resolvedRole = meta.role || "owner";
+    let resolvedAllowedModules = Array.isArray(meta.allowed_modules) ? meta.allowed_modules : undefined;
+    let resolvedCompanyId = meta.company_id || undefined;
+
+    // Fallback/sync from company_members table if user was invited via /team
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+    if ((!resolvedAllowedModules || resolvedRole === "owner") && SUPABASE_URL && serviceKey) {
+      try {
+        const memRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/company_members?email=eq.${encodeURIComponent(normalizedEmail)}&status=eq.active&limit=1`,
+          {
+            headers: {
+              apikey: serviceKey,
+              Authorization: `Bearer ${serviceKey}`,
+            },
+            cache: "no-store",
+          }
+        );
+        if (memRes.ok) {
+          const memRows = await memRes.json();
+          if (Array.isArray(memRows) && memRows.length > 0) {
+            const mr = memRows[0];
+            if (mr.role && String(mr.role).toLowerCase() !== "owner") {
+              resolvedRole = String(mr.role).toLowerCase();
+            }
+            if (Array.isArray(mr.allowed_modules) && mr.allowed_modules.length > 0) {
+              resolvedAllowedModules = mr.allowed_modules;
+            }
+            if (!resolvedCompanyId && mr.company_id) {
+              resolvedCompanyId = mr.company_id;
+            }
+          }
+        }
+      } catch {}
+    }
+
     return NextResponse.json({
       access_token: data.access_token,
       refresh_token: data.refresh_token,
@@ -43,7 +80,7 @@ export async function POST(request: NextRequest) {
         id: u.id,
         email: u.email,
         name: meta.full_name || meta.name || (u.email ? u.email.split("@")[0] : "User"),
-        role: meta.role || "owner",
+        role: resolvedRole,
         account_type: meta.account_type || "company",
         company_name: meta.company_name || meta.workspace_name || "",
         plan: meta.plan || "One App Free",
@@ -51,8 +88,8 @@ export async function POST(request: NextRequest) {
         seats: meta.seats !== undefined ? Number(meta.seats) : undefined,
         industry_id: meta.industry_id || undefined,
         industry_name: meta.industry_name || undefined,
-        company_id: meta.company_id || undefined,
-        allowed_modules: Array.isArray(meta.allowed_modules) ? meta.allowed_modules : undefined,
+        company_id: resolvedCompanyId,
+        allowed_modules: resolvedAllowedModules,
         invited_by: meta.invited_by || undefined,
         user_metadata: meta,
       },
