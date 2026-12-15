@@ -288,6 +288,7 @@ export default function TeamManagementPage() {
   // Invite Form State
   const [invName, setInvName] = useState("");
   const [invEmail, setInvEmail] = useState("");
+  const [invPhone, setInvPhone] = useState("");
   const [invPassword, setInvPassword] = useState("Beraxis@1234");
   const [invRole, setInvRole] = useState<Role>("Specialist");
   const [invDept, setInvDept] = useState("Operations & Sales");
@@ -408,6 +409,7 @@ export default function TeamManagementPage() {
       empCode: `EMP-${(members.length + 1).toString().padStart(4, "0")}`,
       name: invName.trim() || invEmail.split("@")[0],
       email: invEmail.trim().toLowerCase(),
+      phone: invPhone.trim() || undefined,
       role: invRole,
       department: invDept,
       officeName: invOfficeName.trim() || "HQ Main Floor",
@@ -449,6 +451,7 @@ export default function TeamManagementPage() {
     setIsInviteOpen(false);
     setInvName("");
     setInvEmail("");
+    setInvPhone("");
 
     showToast(
       "Seat Assigned & Login Created!",
@@ -1568,17 +1571,30 @@ export default function TeamManagementPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">Initial Login Password (min 6 chars)</label>
-                <input
-                  type="text"
-                  required
-                  minLength={6}
-                  placeholder="Beraxis@1234"
-                  value={invPassword}
-                  onChange={(e) => setInvPassword(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Phone Number *</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="+1 555-0199"
+                    value={invPhone}
+                    onChange={(e) => setInvPhone(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Initial Login Password (min 6 chars)</label>
+                  <input
+                    type="text"
+                    required
+                    minLength={6}
+                    placeholder="Beraxis@1234"
+                    value={invPassword}
+                    onChange={(e) => setInvPassword(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

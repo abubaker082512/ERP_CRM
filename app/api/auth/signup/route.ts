@@ -34,6 +34,12 @@ export async function POST(request: NextRequest) {
     if (!email || !password) {
       return NextResponse.json({ detail: "Email and password are required." }, { status: 400 });
     }
+    if (!phone || phone.replace(/\D/g, "").length < 7) {
+      return NextResponse.json(
+        { detail: "A valid phone number (at least 7 digits) is required." },
+        { status: 400 }
+      );
+    }
     if (password.length < 6) {
       return NextResponse.json(
         { detail: "Password must be at least 6 characters." },
@@ -192,6 +198,7 @@ export async function POST(request: NextRequest) {
       id: newUid || createdUser?.id || email,
       email,
       name: name || email.split("@")[0],
+      phone,
       role: "owner",
       account_type: accountType,
       company_name: companyName,

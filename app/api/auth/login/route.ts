@@ -80,6 +80,7 @@ export async function POST(request: NextRequest) {
         id: u.id,
         email: u.email,
         name: meta.full_name || meta.name || (u.email ? u.email.split("@")[0] : "User"),
+        phone: meta.phone || undefined,
         role: resolvedRole,
         account_type: meta.account_type || "company",
         company_name: meta.company_name || meta.workspace_name || "",

@@ -427,7 +427,7 @@ export async function POST(req: Request) {
     }
 
     // Single member add/invite
-    const { email, name, role, department, companyIds, reportsToId, allowedModules, dataScope } = body;
+    const { email, name, phone, role, department, companyIds, reportsToId, allowedModules, dataScope } = body;
 
     if (!email || !email.includes("@")) {
       return NextResponse.json({ success: false, error: "Valid email address is required" }, { status: 400 });
@@ -454,6 +454,7 @@ export async function POST(req: Request) {
       empCode: body.empCode || `EMP-${nextIdx.toString().padStart(4, "0")}`,
       name: name || email.split("@")[0].replace(/[._]/g, " "),
       email: email.trim().toLowerCase(),
+      phone: phone ? String(phone).trim() : undefined,
       role: assignedRole,
       department: department || "Operations & Field",
       officeId: body.officeId,
@@ -523,6 +524,7 @@ export async function POST(req: Request) {
             user_metadata: {
               full_name: newMember.name,
               name: newMember.name,
+              phone: newMember.phone || undefined,
               role: assignedRole.toLowerCase(),
               company_id: clusterId,
               company_name: body.companyName || body.company_name || manifest?.companyName || "Workspace",

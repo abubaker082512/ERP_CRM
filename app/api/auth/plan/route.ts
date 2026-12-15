@@ -87,6 +87,7 @@ export async function GET(request: NextRequest) {
           {
             email,
             user_id: found.id,
+            phone: meta.phone || undefined,
             role: resolvedRole,
             allowed_modules: resolvedAllowedModules,
             plan: inheritedFromCompany ? "Corporate Team Seat (Owner Paid)" : (meta.plan || "One App Free"),

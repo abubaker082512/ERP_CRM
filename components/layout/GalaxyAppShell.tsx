@@ -13,6 +13,7 @@ import GalaxyTopBar from './GalaxyTopBar';
 import CommandOverlay from '../antigravity/CommandOverlay';
 import BeraxisSupportWidgets from '../support/BeraxisSupportWidgets';
 import InactivitySessionTracker from '../auth/InactivitySessionTracker';
+import PhonePromptModal from '../auth/PhonePromptModal';
 import DonationMilestoneToast from '../common/DonationMilestoneToast';
 import { BranchProvider, useBranchContext } from '@/lib/branchContext';
 import { NotificationProvider, useNotifications } from '@/lib/notificationContext';
@@ -520,6 +521,7 @@ export default function GalaxyAppShell({ children }: { children: React.ReactNode
                         <>
                             {cleanPath !== '/apps' && !cleanPath.startsWith('/super-admin') && <BeraxisSupportWidgets />}
                             {!cleanPath.startsWith('/super-admin') && <InactivitySessionTracker />}
+                            {!cleanPath.startsWith('/super-admin') && <PhonePromptModal pathname={cleanPath} />}
                             <CommandOverlay isOpen={isAntigravityOpen} onClose={() => setIsAntigravityOpen(false)} />
                         </>
                     )}
@@ -638,6 +640,9 @@ export default function GalaxyAppShell({ children }: { children: React.ReactNode
 
             {/* Inactivity Auto-Logout & Session Tracker (1 minute idle limit) */}
             {mounted && <InactivitySessionTracker />}
+
+            {/* Mandatory Phone Number Completion Popup for Existing Users */}
+            {mounted && <PhonePromptModal pathname={cleanPath} />}
 
             {/* Antigravity Cockpit Overlay */}
             {mounted && <CommandOverlay isOpen={isAntigravityOpen} onClose={() => setIsAntigravityOpen(false)} />}

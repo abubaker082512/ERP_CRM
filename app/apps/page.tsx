@@ -253,6 +253,7 @@ export default function AppsDashboardPage() {
     const [selectedSubSector, setSelectedSubSector] = useState("");
     const [selectedOpMode, setSelectedOpMode] = useState("");
     const [companyName, setCompanyName] = useState("");
+    const [contactPhone, setContactPhone] = useState("");
     const [entityType, setEntityType] = useState<"individual" | "company">("individual");
     const [chosenFreeAppHref, setChosenFreeAppHref] = useState<string>("/accounting");
     const [scopeMode, setScopeMode] = useState<"single" | "all">("single");
@@ -337,6 +338,14 @@ export default function AppsDashboardPage() {
                     (parsed.name ? `${parsed.name}'s Entity` : "");
                 if (initialCompName) {
                     setCompanyName(initialCompName);
+                }
+                const initialPhone =
+                    parsed.phone ||
+                    parsed.user_metadata?.phone ||
+                    localStorage.getItem("beraxis_user_phone") ||
+                    "";
+                if (initialPhone) {
+                    setContactPhone(initialPhone);
                 }
             } catch {}
         }
@@ -495,15 +504,28 @@ export default function AppsDashboardPage() {
             modulesToEnable = Array.from(new Set([...baseModules, "/settings"]));
         }
 
-        // Persist entityType on user object
+        // Persist entityType & phone on user object
+        const trimmedPhone = contactPhone.trim();
         try {
             if (userData) {
                 const updatedUser = {
                     ...userData,
                     account_type: entityType,
-                    company_name: nameFinal
+                    company_name: nameFinal,
+                    ...(trimmedPhone ? { phone: trimmedPhone } : {})
                 };
                 localStorage.setItem("user", JSON.stringify(updatedUser));
+                if (trimmedPhone) {
+                    localStorage.setItem("beraxis_user_phone", trimmedPhone);
+                }
+                window.dispatchEvent(new Event("beraxis_auth_changed"));
+            }
+            if (trimmedPhone && userData?.email) {
+                fetch("/api/auth/profile", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email: userData.email, phone: trimmedPhone })
+                }).catch(() => {});
             }
         } catch {}
 
@@ -939,8 +961,8 @@ export default function AppsDashboardPage() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div className="sm:col-span-1">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                    <div>
                                         <label className="font-bold text-gray-300 block mb-1">
                                             {entityType === "individual" ? "Entity / Workspace Name *" : "Company Name *"}
                                         </label>
@@ -951,6 +973,19 @@ export default function AppsDashboardPage() {
                                             onChange={e => setCompanyName(e.target.value)}
                                             placeholder={entityType === "individual" ? "e.g. Alex Consulting" : "e.g. Acme Corp"}
                                             className="w-full bg-black/60 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="font-bold text-gray-300 block mb-1">
+                                            Phone Number *
+                                        </label>
+                                        <input
+                                            type="tel"
+                                            required
+                                            value={contactPhone}
+                                            onChange={e => setContactPhone(e.target.value)}
+                                            placeholder="e.g. +1 555-0199"
+                                            className="w-full bg-black/60 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono placeholder-gray-500 focus:outline-none focus:border-purple-500"
                                         />
                                     </div>
                                     <div>

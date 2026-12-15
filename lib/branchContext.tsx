@@ -395,6 +395,10 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
                 parsedUser.allowed_modules = data.allowed_modules;
                 userChanged = true;
               }
+              if (data?.phone && parsedUser.phone !== data.phone) {
+                parsedUser.phone = data.phone;
+                userChanged = true;
+              }
               if (userChanged) {
                 localStorage.setItem("user", JSON.stringify(parsedUser));
                 window.dispatchEvent(new Event("beraxis_auth_changed"));

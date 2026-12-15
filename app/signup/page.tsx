@@ -51,6 +51,11 @@ function SignupForm() {
             setError("Password must be at least 6 characters.");
             return;
         }
+        const phoneDigits = phone.replace(/\D/g, "");
+        if (phoneDigits.length < 7) {
+            setError("Please enter a valid phone number (at least 7 digits).");
+            return;
+        }
 
         setLoading(true);
         try {
@@ -290,14 +295,15 @@ function SignupForm() {
                         />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-1.5">Billing / Mobile Phone (Optional)</label>
+                        <label className="block text-sm font-medium text-gray-300 mb-1.5">Phone Number *</label>
                         <input
                             type="tel"
                             id="signup-phone"
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
-                            placeholder="e.g. +1 555-0199 or 03001234567"
+                            placeholder="e.g. +1 555-0199 or +92 300 1234567"
                             className="w-full px-4 py-3 bg-[#0B0F19] border border-white/10 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none text-white placeholder-gray-500 transition-all font-mono text-sm"
+                            required
                         />
                     </div>
 
