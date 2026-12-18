@@ -226,6 +226,7 @@ export function buildSuperAdminDemoBundle(ownerId: string, ownerEmail: string): 
   const collectionsByBranch: Record<string, Record<string, any[]>> = {
     [consultingId]: {
       team_members: consultingTeam,
+      inventory: consultingProducts,
       inventory_products: consultingProducts,
       crm_leads: consultingCrm,
       sales_orders: consultingSales,
@@ -239,6 +240,7 @@ export function buildSuperAdminDemoBundle(ownerId: string, ownerEmail: string): 
     },
     [retailId]: {
       team_members: [consultingTeam[0]],
+      inventory: retailProducts,
       inventory_products: retailProducts,
       sales_orders: retailSales,
       pos_orders: [retailSales[0]],
@@ -258,11 +260,12 @@ export function buildSuperAdminDemoBundle(ownerId: string, ownerEmail: string): 
     },
     [mfgId]: {
       team_members: [consultingTeam[0]],
+      inventory: mfgProducts,
       inventory_products: mfgProducts,
       mrp_orders: mfgOrders,
       mrp_boms: mfgBoms,
       sales_orders: mfgSales,
-      accounting_invoices: [{ id: "inv_m1", number: "INV/2026/MFG1", reference: "SO-2026-MFG1", partner: "Detroit Robotics Inc.", amount: 16800, status: "paid", date: isoDaysAgo(5), created_at: isoDaysAgo(5) }],
+      accounting_invoices: [{ id: "inv_m1", number: "INV/2026/MFG1", reference: "SO-2026-MFG1", partner: "Detroit Robotics Inc.", amount: 16800, status: "paid", date: dateDaysAgo(5), created_at: isoDaysAgo(5) }],
     },
   };
 

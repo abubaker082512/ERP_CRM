@@ -141,6 +141,24 @@ export async function PUT(request: NextRequest) {
       ...state,
     };
 
+    // Guard: never allow a stale client tab to strip seeded DEMO-ADMIN-* branches
+    if (existingMaster.beraxis_demo_seeded_at) {
+      for (const [k, v] of Object.entries(state)) {
+        if (k.startsWith("beraxis_branches_") && typeof v === "string" && typeof existingMaster[k] === "string") {
+          try {
+            const incomingArr = JSON.parse(v);
+            const existingArr = JSON.parse(existingMaster[k]);
+            if (Array.isArray(incomingArr) && Array.isArray(existingArr)) {
+              const demoBranches = existingArr.filter((b: any) => String(b?.id || "").startsWith("DEMO-ADMIN-"));
+              if (demoBranches.length > 0 && !incomingArr.some((b: any) => String(b?.id || "").startsWith("DEMO-ADMIN-"))) {
+                mergedState[k] = JSON.stringify([...demoBranches, ...incomingArr]);
+              }
+            }
+          } catch {}
+        }
+      }
+    }
+
     await writeClusterCollection(masterClusterId, "workspace_state", mergedState, {
       ownerEmail: cleanEmail,
       ownerUid: user_id ? String(user_id) : undefined,
