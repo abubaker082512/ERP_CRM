@@ -326,7 +326,49 @@ function SuperAdminPageContent() {
     const [stripeTestResult, setStripeTestResult] = useState<any>(null);
     const [stripeTesting, setStripeTesting] = useState(false);
     const [savingGateways, setSavingGateways] = useState(false);
+    const [seedingDemo, setSeedingDemo] = useState(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+    const handleSeedDemoData = async () => {
+        if (seedingDemo) return;
+        setSeedingDemo(true);
+        try {
+            let currentEmail = "admin@beraxis.online";
+            try {
+                const rawUser = localStorage.getItem("user");
+                if (rawUser) {
+                    const parsed = JSON.parse(rawUser);
+                    if (parsed?.email) currentEmail = String(parsed.email).trim().toLowerCase();
+                }
+            } catch {}
+            const res = await fetch("/api/admin/seed-demo", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: currentEmail }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.success) {
+                try {
+                    const keysToRemove: string[] = [];
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const k = localStorage.key(i);
+                        if (k && k.startsWith("beraxis_")) keysToRemove.push(k);
+                    }
+                    keysToRemove.forEach((k) => localStorage.removeItem(k));
+                } catch {}
+                setToastMessage(`Demo Suite seeded for ${data.email}: ${(data.branchesSeeded || []).map((b: any) => b.name).join(", ")}.`);
+                setTimeout(() => setToastMessage(null), 6000);
+            } else {
+                setToastMessage(data?.error || "Failed to seed demo data.");
+                setTimeout(() => setToastMessage(null), 5000);
+            }
+        } catch {
+            setToastMessage("Network error while seeding demo data.");
+            setTimeout(() => setToastMessage(null), 5000);
+        } finally {
+            setSeedingDemo(false);
+        }
+    };
 
     // Stripe Live Transactions & Stats
     const [stripeTransactions, setStripeTransactions] = useState<any[]>([]);
@@ -1509,6 +1551,21 @@ function SuperAdminPageContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={handleSeedDemoData}
+                            disabled={seedingDemo}
+                            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
+                            title="Seed or Reset all 4 Multi-Industry Demo Companies (Consulting, Retail, Call Center, Manufacturing)"
+                        >
+                            <Sparkles size={14} className={seedingDemo ? "animate-spin" : ""} />
+                            {seedingDemo ? "Seeding Demo..." : "Seed / Reset Demo Data"}
+                        </button>
+                        <button
+                            onClick={() => { window.location.href = "/apps"; }}
+                            className="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-700 border border-indigo-200 transition-all cursor-pointer"
+                        >
+                            <ExternalLink size={14} /> Open Demo Workspace
+                        </button>
                         <button
                             onClick={() => exportCSV(activeTab === "promocodes" ? "promos" : activeTab === "users" ? "users" : activeTab === "sales" ? "sales" : activeTab === "payments" ? "payments" : "workspaces")}
                             className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 border border-slate-200 transition-all cursor-pointer"
