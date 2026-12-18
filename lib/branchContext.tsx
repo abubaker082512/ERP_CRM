@@ -514,15 +514,25 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         let hydrated = false;
+        const cloudDemoSeedAt = String(cloud["beraxis_demo_seeded_at"] || "");
+        const localDemoSeedAt = localStorage.getItem("beraxis_demo_seeded_at") || "";
+        const isFreshDemoSeed = Boolean(cloudDemoSeedAt && cloudDemoSeedAt !== localDemoSeedAt);
         for (const [k, v] of Object.entries(cloud)) {
           if (typeof v !== "string") continue;
           const existingLocal = localStorage.getItem(k);
           const localIsEmptyPlaceholder = !existingLocal || existingLocal === "[]" || existingLocal === "{}";
           const cloudHasRealData = v !== "" && v !== "[]" && v !== "{}";
-          if (!existingLocal || (localIsEmptyPlaceholder && cloudHasRealData)) {
+          if (
+            !existingLocal ||
+            (localIsEmptyPlaceholder && cloudHasRealData) ||
+            (isFreshDemoSeed && (k.startsWith("beraxis_branches_") || k.startsWith("beraxis_active_branch_id") || k.includes("DEMO-ADMIN-")))
+          ) {
             localStorage.setItem(k, v);
             hydrated = true;
           }
+        }
+        if (isFreshDemoSeed) {
+          localStorage.setItem("beraxis_demo_seeded_at", cloudDemoSeedAt);
         }
         cloudHydrated = true;
         if (hydrated) {

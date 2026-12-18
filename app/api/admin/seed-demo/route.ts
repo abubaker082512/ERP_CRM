@@ -119,15 +119,31 @@ export async function POST(request: NextRequest) {
     };
 
     const userKeys = Array.from(new Set([ownerId, targetEmail]));
+    const demoIds = new Set(bundle.branches.map((b) => b.id));
     for (const uk of userKeys) {
-      nextState[`beraxis_branches_${uk}`] = JSON.stringify(bundle.branches);
+      let existingBranches: any[] = [];
+      try {
+        const rawExisting = nextState[`beraxis_branches_${uk}`];
+        if (rawExisting) {
+          const parsed = JSON.parse(rawExisting);
+          if (Array.isArray(parsed)) existingBranches = parsed;
+        }
+      } catch {}
+      const preserved = existingBranches.filter((b) => b && b.id && !demoIds.has(b.id));
+      const mergedBranches = [...bundle.branches, ...preserved];
+      nextState[`beraxis_branches_${uk}`] = JSON.stringify(mergedBranches);
       nextState[`beraxis_active_branch_id_${uk}`] = bundle.branches[0].id;
     }
     nextState["beraxis_active_branch_id"] = bundle.branches[0].id;
+    nextState["beraxis_demo_seeded_at"] = String(Date.now());
 
     for (const [branchId, entries] of Object.entries(bundle.workspaceStateByBranch)) {
       for (const [suffix, val] of Object.entries(entries)) {
-        nextState[`beraxis_branch_${branchId}_${suffix}`] = JSON.stringify(val);
+        const serialized = JSON.stringify(val);
+        nextState[`beraxis_branch_${branchId}_${suffix}`] = serialized;
+        for (const uk of userKeys) {
+          nextState[`beraxis_${uk}_${branchId}_${suffix}`] = serialized;
+        }
       }
     }
 
