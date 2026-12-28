@@ -482,7 +482,7 @@ export default function ClubAndFitnessPage() {
       return m;
     });
     saveMembers(updated);
-    setRfidScanMessage(`Access Granted: ${member.name} (${member.membershipTier}) - Turnstile Unlocked.`);
+    setRfidScanMessage(`Access Granted: ${member.name} (${member.membershipTier}) - Access Gate Unlocked.`);
     setTimeout(() => setRfidScanMessage(null), 4000);
   };
 
@@ -516,7 +516,7 @@ export default function ClubAndFitnessPage() {
       />
 
       <main className="flex-1 p-6 max-w-7xl mx-auto w-full space-y-6">
-        {/* Top Notification / Turnstile Banner */}
+        {/* Top Notification / Access Gate Banner */}
         {rfidScanMessage && (
           <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-4 py-3 rounded-xl flex items-center justify-between animate-fadeIn">
             <div className="flex items-center gap-2">
@@ -783,8 +783,8 @@ export default function ClubAndFitnessPage() {
         {activeTab === "members" && (
           <div className="bg-[#14171d] border border-white/5 rounded-2xl overflow-hidden">
             <div className="p-4 border-b border-white/5 flex items-center justify-between">
-              <h4 className="font-bold text-white text-sm">Active Member Registry & Turnstile Passes</h4>
-              <span className="text-xs text-slate-400">Click &quot;Scan Check-In&quot; to test RFID Turnstile Gate</span>
+              <h4 className="font-bold text-white text-sm">Active Member Registry & Access Gate Passes</h4>
+              <span className="text-xs text-slate-400">Click &quot;Scan Check-In&quot; to test RFID Access Gate</span>
             </div>
 
             <div className="overflow-x-auto">

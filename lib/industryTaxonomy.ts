@@ -456,7 +456,7 @@ export const GLOBAL_INDUSTRIES: IndustryArchetype[] = [
     id: "fitness_sports_club",
     name: "Gyms, Fitness & Sports / Padel Clubs",
     tagline: "Padel Clubs, Fitness Gyms, Martial Arts & Sports Arenas",
-    description: "Court & arena bookings, membership tiers & pass renewals, biometric turnstile check-in, class schedules, and pro-shop POS.",
+    description: "Court & arena bookings, membership tiers & pass renewals, biometric gate check-in, class schedules, and pro-shop POS.",
     iconName: "Dumbbell",
     themeColor: "bg-emerald-600",
     accentColor: "text-emerald-400",
@@ -472,7 +472,7 @@ export const GLOBAL_INDUSTRIES: IndustryArchetype[] = [
     ],
     operationModes: [
       { id: "court_facility_booking", name: "Court & Arena Booking", description: "60/90-min court reservations with racket & ball rental add-ons.", badge: "🎾 Court Booking" },
-      { id: "membership_tiers", name: "Tiered Memberships & Passes", description: "Monthly/annual memberships with RFID & turnstile check-in.", badge: "🎟️ Membership" },
+      { id: "membership_tiers", name: "Tiered Memberships & Passes", description: "Monthly/annual memberships with RFID & access gate check-in.", badge: "🎟️ Membership" },
       { id: "class_personal_training", name: "Group Classes & PT Sessions", description: "Class schedules, trainer rosters, and punch-card packages.", badge: "🏋️ Group & PT" }
     ],
     defaultModules: [
