@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useBranchContext } from "@/lib/branchContext";
-import { getIndustryById } from "@/lib/industryTaxonomy";
+import { getIndustryById, GLOBAL_INDUSTRIES, GlobalIndustryId } from "@/lib/industryTaxonomy";
 import {
   SlidersHorizontal,
   Plus,
@@ -125,7 +125,14 @@ function getIndustryIcon(industryId: string) {
 
 export default function IndustryDashboardPanel() {
   const { activeBranch, getEntityStorageKey, currencySymbol } = useBranchContext();
-  const industryId = activeBranch?.industryId || "professional_services";
+  const activeIndustryId = (activeBranch?.industryId || "professional_services") as GlobalIndustryId;
+  const [previewIndustryId, setPreviewIndustryId] = useState<GlobalIndustryId>(activeIndustryId);
+
+  useEffect(() => {
+    setPreviewIndustryId(activeIndustryId);
+  }, [activeIndustryId]);
+
+  const industryId = previewIndustryId;
   const industry = getIndustryById(industryId);
   const Icon = getIndustryIcon(industryId);
 
@@ -454,7 +461,7 @@ export default function IndustryDashboardPanel() {
   const schemaFields = INDUSTRY_SETTINGS_SCHEMA[industryId] || [];
 
   return (
-    <div className="bg-[#0F172A]/85 border border-purple-500/25 rounded-3xl p-5 backdrop-blur-md shadow-xl space-y-4">
+    <div className="bg-[#0B1120] border border-purple-500/30 rounded-3xl p-5 shadow-2xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-300">
@@ -462,13 +469,25 @@ export default function IndustryDashboardPanel() {
           </div>
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-              Pre-Built Industry Command Center
+              Pre-Built Industry Command Center {previewIndustryId !== activeIndustryId ? "• Preview Mode" : ""}
             </div>
             <h2 className="text-base font-black text-white">{industry.name}</h2>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Preview Pre-Built Industry Dashboard"
+            value={previewIndustryId}
+            onChange={(e) => setPreviewIndustryId(e.target.value as GlobalIndustryId)}
+            className="px-3 py-1.5 rounded-xl bg-[#0F172A] border border-white/15 text-xs font-bold text-cyan-300 outline-none focus:border-purple-500 cursor-pointer"
+          >
+            {GLOBAL_INDUSTRIES.map((ind) => (
+              <option key={ind.id} value={ind.id}>
+                {ind.name}{ind.id === activeIndustryId ? " (Active)" : ""}
+              </option>
+            ))}
+          </select>
           {industryId === "fitness_sports_club" && (
             <button
               type="button"

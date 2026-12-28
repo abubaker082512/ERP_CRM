@@ -45,7 +45,7 @@ export default function BeraxisCosmicCanvas({
         canvas.style.width = "100%";
         canvas.style.height = "100%";
         canvas.style.pointerEvents = "none";
-        canvas.style.zIndex = "1";
+        canvas.style.zIndex = "-1";
         canvas.style.transform = "translateZ(0)";
         canvas.style.willChange = "transform";
         canvas.style.contain = "strict";
@@ -287,7 +287,7 @@ export default function BeraxisCosmicCanvas({
         <div 
             ref={containerRef} 
             className={`pointer-events-none fixed inset-0 overflow-hidden ${className}`}
-            style={{ zIndex: 1 }}
+            style={{ zIndex: -1 }}
             aria-hidden="true"
         />
     );

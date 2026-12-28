@@ -439,7 +439,7 @@ export default function DashboardPage() {
         : `Free (${activeModLabel})`;
 
     return (
-        <div className="min-h-screen bg-[#020205] text-white flex flex-col relative overflow-hidden">
+        <div className="min-h-screen bg-[#020205] text-white flex flex-col relative z-10 overflow-hidden">
             {/* Standardized Top Header with Navigation, Back, Apps Launcher & Website */}
             <DashboardHeader
                 onSync={fetchDashboardData}
@@ -657,6 +657,11 @@ export default function DashboardPage() {
                 )}
 
                 <div className="flex flex-col gap-6">
+                {/* ── Pre-Built Industry Command Center & Settings (Front & Center) ── */}
+                <div style={{ order: -1 }}>
+                    <IndustryDashboardPanel />
+                </div>
+
                 {/* ── DYNAMIC HERO BENTO ROW (DfcQ2TrTbGV Inspired in BERAXIS Colors) ── */}
                 <div style={{ order: widgetOrder.indexOf('hero_bento') }} className={`grid grid-cols-1 lg:grid-cols-12 gap-5 ${widgetVisibility.hero_bento ? '' : 'hidden'}`}>
                     <div className="lg:col-span-8 beraxis-hero-card p-6 flex flex-col justify-between gap-4">
@@ -965,11 +970,6 @@ export default function DashboardPage() {
                         </div>
                         <span className="text-xs font-bold text-gray-200 group-hover:text-white">+ Create Task</span>
                     </Link>
-                </div>
-
-                {/* ── Pre-Built Industry Command Center & Settings ── */}
-                <div style={{ order: widgetOrder.indexOf('kpis') }}>
-                    <IndustryDashboardPanel />
                 </div>
 
                 {/* ── Executive KPI Metric Cards (Real Tenant Scoped Metrics) ── */}
