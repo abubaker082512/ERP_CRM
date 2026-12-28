@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useBranchContext } from "@/lib/branchContext";
 import { getIndustryById } from "@/lib/industryTaxonomy";
@@ -533,9 +534,9 @@ export default function IndustryDashboardPanel() {
         </div>
       )}
 
-      {/* Industry Settings Modal */}
-      {isSettingsOpen && (
-        <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      {/* Industry Settings Modal (Portaled to body to avoid backdrop-blur stacking traps) */}
+      {isSettingsOpen && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[300] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-[#0F172A] border border-purple-500/40 rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-base font-black text-white flex items-center gap-2">
@@ -579,12 +580,13 @@ export default function IndustryDashboardPanel() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Quick Add Court Modal (Padel / Sports Club) */}
-      {isAddCourtOpen && (
-        <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      {isAddCourtOpen && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[300] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-[#0F172A] border border-emerald-500/40 rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="text-base font-black text-white flex items-center gap-2">
@@ -651,7 +653,8 @@ export default function IndustryDashboardPanel() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
