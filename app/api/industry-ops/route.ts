@@ -34,6 +34,7 @@ const COLLECTION_MAP: Record<string, string> = {
   surveys: "surveys",
   sign_documents: "sign_documents",
   knowledge_articles: "knowledge_articles",
+  industry_settings: "industry_settings",
 };
 
 export async function GET(req: NextRequest) {
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, clusterId, domain, items, records: items }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const [mrpOrders, autoJobs, reUnits, eduStudents, clubCourts, clubMembers, ngoPrograms, appointments, projects] =
+  const [mrpOrders, autoJobs, reUnits, eduStudents, clubCourts, clubMembers, ngoPrograms, appointments, projects, industrySettings] =
     await Promise.all([
       readClusterCollection<any[]>(clusterId, "mrp_orders", []),
       readClusterCollection<any[]>(clusterId, "automotive_jobs", []),
@@ -68,6 +69,7 @@ export async function GET(req: NextRequest) {
       readClusterCollection<any[]>(clusterId, "ngo_programs", []),
       readClusterCollection<any[]>(clusterId, "appointments", []),
       readClusterCollection<any[]>(clusterId, "project_milestones", []),
+      readClusterCollection<Record<string, any>>(clusterId, "industry_settings", {}),
     ]);
 
   return NextResponse.json(
@@ -83,6 +85,7 @@ export async function GET(req: NextRequest) {
       ngoPrograms,
       appointments,
       projects,
+      industrySettings,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -575,6 +578,18 @@ export async function POST(req: NextRequest) {
         uom: "Session",
       });
       return NextResponse.json({ success: true, clusterId, salesOrder: synced.orderDoc, appointments: nextAppts });
+    }
+
+    // 11. Save per-industry operational settings
+    if (action === "save_industry_settings") {
+      const existing = await readClusterCollection<Record<string, any>>(clusterId, "industry_settings", {});
+      const nextSettings = {
+        ...(existing && typeof existing === "object" ? existing : {}),
+        ...(body.settings && typeof body.settings === "object" ? body.settings : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      await writeClusterCollection(clusterId, "industry_settings", nextSettings, { ownerEmail: email });
+      return NextResponse.json({ success: true, clusterId, industrySettings: nextSettings });
     }
 
     return NextResponse.json({ success: false, error: "Unsupported industry action" }, { status: 400 });

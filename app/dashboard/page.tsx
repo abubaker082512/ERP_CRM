@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { fetchAPI } from '@/lib/api';
 import { KpiRowSkeleton } from '@/components/shared/Skeletons';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
+import IndustryDashboardPanel from '@/components/dashboard/IndustryDashboardPanel';
 import AnimatedCounter from '@/components/shared/AnimatedCounter';
 import { useBranchContext } from '@/lib/branchContext';
 import {
@@ -964,6 +965,11 @@ export default function DashboardPage() {
                         </div>
                         <span className="text-xs font-bold text-gray-200 group-hover:text-white">+ Create Task</span>
                     </Link>
+                </div>
+
+                {/* ── Pre-Built Industry Command Center & Settings ── */}
+                <div style={{ order: widgetOrder.indexOf('kpis') }}>
+                    <IndustryDashboardPanel />
                 </div>
 
                 {/* ── Executive KPI Metric Cards (Real Tenant Scoped Metrics) ── */}

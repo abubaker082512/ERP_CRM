@@ -476,19 +476,22 @@ export const GLOBAL_INDUSTRIES: IndustryArchetype[] = [
       { id: "class_personal_training", name: "Group Classes & PT Sessions", description: "Class schedules, trainer rosters, and punch-card packages.", badge: "🏋️ Group & PT" }
     ],
     defaultModules: [
+      "/dashboard",
       "/club",
       "/pos",
       "/appointments",
       "/calendar",
       "/attendances",
       "/accounting",
+      "/crm",
       "/contacts",
       "/employees",
       "/planning",
       "/sign",
       "/forms",
       "/reports",
-      "/crm/leads-pool"
+      "/crm/leads-pool",
+      "/settings"
     ],
     specializedRoutes: [
       { name: "Club & Facility Hub", href: "/club", icon: "Dumbbell" },

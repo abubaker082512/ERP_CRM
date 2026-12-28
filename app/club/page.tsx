@@ -24,7 +24,8 @@ import {
   ChevronRight,
   ShieldCheck,
   Zap,
-  Share2
+  Share2,
+  SlidersHorizontal
 } from "lucide-react";
 
 const MENU_ITEMS = [
@@ -38,7 +39,7 @@ const MENU_ITEMS = [
 type FacilityCourt = {
   id: string;
   name: string;
-  type: "Padel" | "Tennis" | "Squash" | "Badminton" | "Gym Bay" | "CrossFit Arena";
+  type: "Padel" | "Tennis" | "Squash" | "Badminton" | "Pickleball" | "Futsal / Turf" | "Gym Bay" | "CrossFit Arena";
   surface: "Panoramic Glass" | "Standard Glass" | "Synthetic Turf" | "Hard Court" | "Rubber Mat";
   location: "Indoor" | "Outdoor Covered" | "Outdoor";
   hourlyRatePeak: number;
@@ -46,6 +47,7 @@ type FacilityCourt = {
   status: "available" | "booked" | "maintenance";
   currentBooking?: {
     playerName: string;
+    bookingType?: "pre_booked" | "walk_in" | "recurring";
     timeSlot: string;
     durationMins: number;
     racketsRented: number;
@@ -95,7 +97,17 @@ export default function ClubAndFitnessPage() {
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [selectedCourtForBooking, setSelectedCourtForBooking] = useState<FacilityCourt | null>(null);
+  const [clubSettings, setClubSettings] = useState({
+    openTime: "06:00",
+    closeTime: "23:30",
+    defaultSlotMins: 90,
+    peakWindow: "17:00 - 22:00",
+    defaultPeakRate: 75,
+    defaultOffPeakRate: 50,
+    allowWalkIns: true,
+  });
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -118,6 +130,7 @@ export default function ClubAndFitnessPage() {
 
   // Form States - Booking
   const [bookPlayerName, setBookPlayerName] = useState("");
+  const [bookType, setBookType] = useState<"pre_booked" | "walk_in" | "recurring">("pre_booked");
   const [bookTimeSlot, setBookTimeSlot] = useState("18:00 - 19:30");
   const [bookDuration, setBookDuration] = useState(90);
   const [bookRackets, setBookRackets] = useState(2);
@@ -294,9 +307,17 @@ export default function ClubAndFitnessPage() {
             setMembers(d.clubMembers);
             localStorage.setItem(membersKey, JSON.stringify(d.clubMembers));
           }
+          if (d.industrySettings && typeof d.industrySettings === "object" && Object.keys(d.industrySettings).length > 0) {
+            setClubSettings((prev) => ({ ...prev, ...d.industrySettings }));
+            localStorage.setItem(getEntityStorageKey("industry_settings"), JSON.stringify(d.industrySettings));
+          }
         }
       })
       .catch(() => {});
+    try {
+      const savedSet = localStorage.getItem(getEntityStorageKey("industry_settings"));
+      if (savedSet) setClubSettings((prev) => ({ ...prev, ...JSON.parse(savedSet) }));
+    } catch {}
   }, [activeBranch?.id, getEntityStorageKey]);
 
   // Save helpers
@@ -397,6 +418,7 @@ export default function ClubAndFitnessPage() {
           status: "booked" as const,
           currentBooking: {
             playerName: bookPlayerName,
+            bookingType: bookType,
             timeSlot: bookTimeSlot,
             durationMins: bookDuration,
             racketsRented: bookRackets,
@@ -479,6 +501,8 @@ export default function ClubAndFitnessPage() {
   // KPI calculations
   const totalCourts = courts.length;
   const bookedCourts = courts.filter((c) => c.status === "booked").length;
+  const freeCourts = courts.filter((c) => c.status === "available").length;
+  const walkInBookings = courts.filter((c) => c.status === "booked" && c.currentBooking?.bookingType === "walk_in").length;
   const occupancyRate = totalCourts > 0 ? Math.round((bookedCourts / totalCourts) * 100) : 0;
   const activeMembersCount = members.filter((m) => m.status === "active").length;
   const totalRevenueToday = courts.reduce((sum, c) => sum + (c.currentBooking?.totalAmount || 0), 0);
@@ -506,54 +530,59 @@ export default function ClubAndFitnessPage() {
         )}
 
         {/* KPI Dashboard Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-[#14171d] border border-white/5 p-5 rounded-2xl flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Members</p>
-              <h3 className="text-2xl font-bold text-white mt-1">{activeMembersCount}</h3>
-              <p className="text-xs text-emerald-400 flex items-center gap-1 mt-1">
-                <Zap className="w-3 h-3" /> 100% active RFID passes
-              </p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Courts</p>
+              <h3 className="text-2xl font-bold text-white mt-1">{totalCourts}</h3>
+              <p className="text-xs text-emerald-400 mt-1">{freeCourts} Free Now</p>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-              <Users className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+              <Dumbbell className="w-5 h-5" />
             </div>
           </div>
 
           <div className="bg-[#14171d] border border-white/5 p-5 rounded-2xl flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Court Occupancy</p>
-              <h3 className="text-2xl font-bold text-white mt-1">{occupancyRate}%</h3>
-              <p className="text-xs text-slate-400 mt-1">
-                {bookedCourts} of {totalCourts} courts occupied
-              </p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Free Courts</p>
+              <h3 className="text-2xl font-bold text-emerald-400 mt-1">{freeCourts}</h3>
+              <p className="text-xs text-slate-400 mt-1">Ready for Walk-In / Play</p>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-              <Activity className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+              <CheckCircle2 className="w-5 h-5" />
             </div>
           </div>
 
           <div className="bg-[#14171d] border border-white/5 p-5 rounded-2xl flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Bookings Today</p>
-              <h3 className="text-2xl font-bold text-white mt-1">{bookedCourts} Matches</h3>
-              <p className="text-xs text-slate-400 mt-1">Peak prime-time slots</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Current Bookings</p>
+              <h3 className="text-2xl font-bold text-amber-400 mt-1">{bookedCourts}</h3>
+              <p className="text-xs text-slate-400 mt-1">{occupancyRate}% Occupancy</p>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-              <Trophy className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+              <Trophy className="w-5 h-5" />
             </div>
           </div>
 
           <div className="bg-[#14171d] border border-white/5 p-5 rounded-2xl flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Session Revenue</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Walk-Ins Active</p>
+              <h3 className="text-2xl font-bold text-cyan-400 mt-1">{walkInBookings}</h3>
+              <p className="text-xs text-slate-400 mt-1">{activeMembersCount} Active Members</p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+              <UserCheck className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-[#14171d] border border-white/5 p-5 rounded-2xl flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Revenue</p>
               <h3 className="text-2xl font-bold text-white mt-1">{currencySymbol}{totalRevenueToday.toLocaleString()}</h3>
-              <p className="text-xs text-emerald-400 flex items-center gap-1 mt-1">
-                + Gear Rentals & Court Fees
-              </p>
+              <p className="text-xs text-purple-400 mt-1">Courts &amp; Gear</p>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
-              <CreditCard className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+              <CreditCard className="w-5 h-5" />
             </div>
           </div>
         </div>
@@ -598,6 +627,14 @@ export default function ClubAndFitnessPage() {
                 className="w-full bg-[#14171d] border border-white/10 rounded-xl pl-9 pr-4 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsSettingsModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" /> Facility Settings
+            </button>
 
             <button
               type="button"
@@ -699,15 +736,28 @@ export default function ClubAndFitnessPage() {
                 {/* Actions */}
                 <div className="mt-5 pt-4 border-t border-white/5 flex items-center justify-between gap-2">
                   {court.status === "available" ? (
-                    <button
-                      onClick={() => {
-                        setSelectedCourtForBooking(court);
-                        setIsBookingModalOpen(true);
-                      }}
-                      className="w-full py-2 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Book Slot & Rentals
-                    </button>
+                    <div className="w-full grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => {
+                          setSelectedCourtForBooking(court);
+                          setBookType("walk_in");
+                          setIsBookingModalOpen(true);
+                        }}
+                        className="py-2 bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/30 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" /> + Walk-In
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedCourtForBooking(court);
+                          setBookType("pre_booked");
+                          setIsBookingModalOpen(true);
+                        }}
+                        className="py-2 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Pre-Book
+                      </button>
+                    </div>
                   ) : court.status === "booked" ? (
                     <button
                       onClick={() => handleReleaseCourt(court.id)}
@@ -886,6 +936,8 @@ export default function ClubAndFitnessPage() {
                     <option value="Tennis">Tennis Court</option>
                     <option value="Squash">Squash Court</option>
                     <option value="Badminton">Badminton Bay</option>
+                    <option value="Pickleball">Pickleball Court</option>
+                    <option value="Futsal / Turf">Futsal / Turf Arena</option>
                     <option value="CrossFit Arena">CrossFit & Gym Arena</option>
                   </select>
                 </div>
@@ -1046,6 +1098,29 @@ export default function ClubAndFitnessPage() {
 
             <form onSubmit={handleBookCourt} className="space-y-4">
               <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Booking Source</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: "pre_booked", label: "Pre-Booked" },
+                    { id: "walk_in", label: "Walk-In" },
+                    { id: "recurring", label: "Recurring" },
+                  ].map((bt) => (
+                    <button
+                      key={bt.id}
+                      type="button"
+                      onClick={() => setBookType(bt.id as any)}
+                      className={`py-2 rounded-xl text-xs font-bold border transition ${
+                        bookType === bt.id
+                          ? "bg-emerald-600/25 border-emerald-500 text-white"
+                          : "bg-[#1a1e27] border-white/10 text-slate-400"
+                      }`}
+                    >
+                      {bt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">Lead Player Name / Match Reference</label>
                 <input
                   type="text"
@@ -1116,6 +1191,124 @@ export default function ClubAndFitnessPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: FACILITY & COURT SETTINGS */}
+      {isSettingsModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#14171d] border border-white/10 rounded-2xl w-full max-w-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <SlidersHorizontal className="w-5 h-5 text-cyan-400" /> Facility &amp; Court Settings
+              </h3>
+              <button onClick={() => setIsSettingsModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Opening Time</label>
+                <input
+                  type="time"
+                  value={clubSettings.openTime}
+                  onChange={(e) => setClubSettings({ ...clubSettings, openTime: e.target.value })}
+                  className="w-full bg-[#1a1e27] border border-white/10 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Closing Time</label>
+                <input
+                  type="time"
+                  value={clubSettings.closeTime}
+                  onChange={(e) => setClubSettings({ ...clubSettings, closeTime: e.target.value })}
+                  className="w-full bg-[#1a1e27] border border-white/10 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Default Slot Duration</label>
+                <select
+                  value={clubSettings.defaultSlotMins}
+                  onChange={(e) => setClubSettings({ ...clubSettings, defaultSlotMins: Number(e.target.value) })}
+                  className="w-full bg-[#1a1e27] border border-white/10 rounded-xl px-3 py-2 text-white"
+                >
+                  <option value={60}>60 Minutes</option>
+                  <option value={90}>90 Minutes (Padel Standard)</option>
+                  <option value={120}>120 Minutes</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Peak Hours Window</label>
+                <input
+                  type="text"
+                  value={clubSettings.peakWindow}
+                  onChange={(e) => setClubSettings({ ...clubSettings, peakWindow: e.target.value })}
+                  className="w-full bg-[#1a1e27] border border-white/10 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Default Peak Rate ({currencySymbol})</label>
+                <input
+                  type="number"
+                  value={clubSettings.defaultPeakRate}
+                  onChange={(e) => setClubSettings({ ...clubSettings, defaultPeakRate: Number(e.target.value) })}
+                  className="w-full bg-[#1a1e27] border border-white/10 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Default Off-Peak Rate ({currencySymbol})</label>
+                <input
+                  type="number"
+                  value={clubSettings.defaultOffPeakRate}
+                  onChange={(e) => setClubSettings({ ...clubSettings, defaultOffPeakRate: Number(e.target.value) })}
+                  className="w-full bg-[#1a1e27] border border-white/10 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-300 pt-1">
+              <input
+                type="checkbox"
+                checked={clubSettings.allowWalkIns}
+                onChange={(e) => setClubSettings({ ...clubSettings, allowWalkIns: e.target.checked })}
+              />
+              <span>Allow Walk-In Front-Desk Bookings</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setIsSettingsModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeBranch) {
+                    localStorage.setItem(getEntityStorageKey("industry_settings"), JSON.stringify(clubSettings));
+                    let email = "";
+                    try { email = JSON.parse(localStorage.getItem("user") || "{}").email || ""; } catch {}
+                    fetch("/api/industry-ops", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "save_industry_settings",
+                        company_id: activeBranch.id,
+                        email,
+                        settings: clubSettings,
+                      }),
+                    }).catch(() => {});
+                  }
+                  setRfidScanMessage("Facility & Court Settings saved!");
+                  setTimeout(() => setRfidScanMessage(null), 3500);
+                  setIsSettingsModalOpen(false);
+                }}
+                className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white"
+              >
+                Save Settings
+              </button>
+            </div>
           </div>
         </div>
       )}
