@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getStripeSecretKey, getStripeWebhookSecret } from "@/lib/gatewayConfig";
 
+const gWebhook = globalThis as unknown as { __processedStripeEvents?: Set<string> };
+if (!gWebhook.__processedStripeEvents) gWebhook.__processedStripeEvents = new Set();
+
 export async function POST(req: NextRequest) {
   try {
     const rawBody = await req.text();
@@ -22,13 +25,23 @@ export async function POST(req: NextRequest) {
         console.error(`Webhook signature verification failed: ${err.message}`);
         return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
       }
+    } else if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Missing Stripe webhook signature or secret" }, { status: 401 });
     } else {
-      // Direct parse in dev or when webhook secret is pending configuration
+      // Direct parse in local dev only
       try {
         event = JSON.parse(rawBody) as Stripe.Event;
       } catch {
         return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
       }
+    }
+
+    if (event?.id) {
+      if (gWebhook.__processedStripeEvents!.has(event.id)) {
+        return NextResponse.json({ received: true, duplicate: true });
+      }
+      if (gWebhook.__processedStripeEvents!.size > 5000) gWebhook.__processedStripeEvents!.clear();
+      gWebhook.__processedStripeEvents!.add(event.id);
     }
 
     console.log(`[Stripe Webhook] Received event: ${event.type}`);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyBearerToken, requireSuperAdmin, SUPER_ADMIN_EMAILS } from "@/lib/apiAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,18 @@ async function syncTenantRow(id: string, email: string, fields: Record<string, a
 }
 
 export async function POST(request: NextRequest) {
+  const caller = await verifyBearerToken(request);
+  if (!caller) {
+    return NextResponse.json({ error: "Unauthorized: valid Bearer token required." }, { status: 401 });
+  }
+  const isAllowedCreator =
+    SUPER_ADMIN_EMAILS.has(caller.email) ||
+    caller.role === "super_admin" ||
+    caller.role === "owner" ||
+    caller.role === "admin";
+  if (!isAllowedCreator) {
+    return NextResponse.json({ error: "Forbidden: Admin or Owner role required." }, { status: 403 });
+  }
   try {
     const body = await request.json();
     const email = (body.email || "").trim().toLowerCase();
@@ -139,6 +152,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const auth = await requireSuperAdmin(request);
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const body = await request.json();
     const target = await resolveTargetUser(body.user_id || body.id, body.email);
@@ -235,6 +250,8 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await requireSuperAdmin(request);
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

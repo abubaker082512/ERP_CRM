@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/apiAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +13,9 @@ const SUPABASE_ANON_KEY = (
 
 // Step 1: Request password recovery email
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`forgot:${ip}`, 8, 5 * 60_000);
+  if (!rl.allowed) return rateLimitResponse(rl.resetAfterSec);
   try {
     const body = await req.json();
     const email = String(body.email || "").trim().toLowerCase();
@@ -29,6 +34,7 @@ export async function POST(req: NextRequest) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ email }),
+        signal: AbortSignal.timeout(8000),
         cache: "no-store",
       }
     );

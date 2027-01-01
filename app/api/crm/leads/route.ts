@@ -25,8 +25,11 @@ export async function GET(req: NextRequest) {
   }
 
   const items = await readClusterCollection<any[]>(clusterId, "crm_leads", []);
+  const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+  const limit = Math.min(500, Math.max(1, parseInt(searchParams.get("limit") || "500", 10) || 500));
+  const paginated = items.slice((page - 1) * limit, page * limit);
   return NextResponse.json(
-    { success: true, clusterId, leads: items },
+    { success: true, clusterId, leads: paginated, totalCount: items.length, page, limit },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

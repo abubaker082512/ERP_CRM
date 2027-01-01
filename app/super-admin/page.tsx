@@ -329,6 +329,14 @@ function SuperAdminPageContent() {
     const [seedingDemo, setSeedingDemo] = useState(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+    const getAdminHeaders = (withJson = true): Record<string, string> => {
+        const token = typeof window !== "undefined" ? localStorage.getItem("token") : "";
+        return {
+            ...(withJson ? { "Content-Type": "application/json" } : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
+    };
+
     const handleSeedDemoData = async () => {
         if (seedingDemo) return;
         setSeedingDemo(true);
@@ -343,7 +351,7 @@ function SuperAdminPageContent() {
             } catch {}
             const res = await fetch("/api/admin/seed-demo", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: getAdminHeaders(true),
                 body: JSON.stringify({ email: currentEmail }),
             });
             const data = await res.json().catch(() => ({}));
@@ -1097,7 +1105,7 @@ function SuperAdminPageContent() {
         try {
             const res = await fetch("/api/admin/users", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: getAdminHeaders(true),
                 body: JSON.stringify({
                     email: wsForm.owner_email.trim(),
                     password: "Company@123456",
@@ -1131,7 +1139,7 @@ function SuperAdminPageContent() {
         if (targetWs?.owner_email) query.set("email", targetWs.owner_email);
 
         try {
-            const res = await fetch(`/api/admin/users?${query.toString()}`, { method: "DELETE" });
+            const res = await fetch(`/api/admin/users?${query.toString()}`, { method: "DELETE", headers: getAdminHeaders(false) });
             const data = await res.json().catch(() => ({}));
             if (res.ok) {
                 setWorkspaces(prev => prev.filter(w => w.id !== id));
@@ -1163,7 +1171,7 @@ function SuperAdminPageContent() {
         try {
             const res = await fetch("/api/admin/users", {
                 method: "PATCH",
-                headers: { "Content-Type": "application/json" },
+                headers: getAdminHeaders(true),
                 body: JSON.stringify({
                     id: isChangePlanOpen.id,
                     user_id: isChangePlanOpen.user_id,
@@ -1209,7 +1217,7 @@ function SuperAdminPageContent() {
         try {
             const res = await fetch("/api/admin/users", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: getAdminHeaders(true),
                 body: JSON.stringify(userForm)
             });
             const data = await res.json().catch(() => ({}));
@@ -1231,7 +1239,7 @@ function SuperAdminPageContent() {
         try {
             const res = await fetch("/api/admin/users", {
                 method: "PATCH",
-                headers: { "Content-Type": "application/json" },
+                headers: getAdminHeaders(true),
                 body: JSON.stringify({
                     id: isResetPasswordOpen.id,
                     email: isResetPasswordOpen.email,
@@ -1255,7 +1263,7 @@ function SuperAdminPageContent() {
         if (!confirm(`Delete user ${email}? This will revoke access permanently.`)) return;
         try {
             const query = new URLSearchParams({ id: userId, email });
-            const res = await fetch(`/api/admin/users?${query.toString()}`, { method: "DELETE" });
+            const res = await fetch(`/api/admin/users?${query.toString()}`, { method: "DELETE", headers: getAdminHeaders(false) });
             const data = await res.json().catch(() => ({}));
             if (res.ok) {
                 setUsers(prev => prev.filter(u => u.id !== userId));
@@ -1276,7 +1284,7 @@ function SuperAdminPageContent() {
             const targetTenant = tenants.find(t => t.id === tenantId);
             const res = await fetch("/api/admin/users", {
                 method: "PATCH",
-                headers: { "Content-Type": "application/json" },
+                headers: getAdminHeaders(true),
                 body: JSON.stringify({
                     id: tenantId,
                     email: targetTenant?.email,

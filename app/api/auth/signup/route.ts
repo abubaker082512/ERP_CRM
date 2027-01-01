@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/apiAuth";
 import {
   hashOwnerIdentity,
   provisionTenantCluster,
@@ -17,6 +19,9 @@ const SUPABASE_ANON_KEY = (
 ).trim();
 
 export async function POST(request: NextRequest) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`signup:${ip}`, 15, 60_000);
+  if (!rl.allowed) return rateLimitResponse(rl.resetAfterSec);
   try {
     const body = await request.json();
     const name = String(body.name || "").trim();

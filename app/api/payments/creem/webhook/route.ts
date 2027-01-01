@@ -45,24 +45,40 @@ export async function GET() {
   });
 }
 
+const gCreem = globalThis as unknown as { __processedCreemEvents?: Set<string> };
+if (!gCreem.__processedCreemEvents) gCreem.__processedCreemEvents = new Set();
+
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
   if (!rawBody) {
     return NextResponse.json({ error: "Empty request body" }, { status: 400 });
   }
 
-  // Verify Creem signature if CREEM_WEBHOOK_SECRET is configured
+  // Verify Creem signature strictly in production when secret is configured
   const secret = process.env.CREEM_WEBHOOK_SECRET || "";
   const signature = request.headers.get("creem-signature") || "";
-  if (secret && signature) {
+  if (secret) {
+    if (!signature) {
+      return NextResponse.json({ error: "Missing Creem webhook signature" }, { status: 401 });
+    }
     const computed = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
     if (computed !== signature) {
       return NextResponse.json({ error: "Invalid Creem webhook signature" }, { status: 401 });
     }
+  } else if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Creem webhook secret not configured" }, { status: 500 });
   }
 
   try {
     const payload = JSON.parse(rawBody);
+    const dedupEventId = String(payload?.id || payload?.event_id || payload?.object?.id || "").trim();
+    if (dedupEventId) {
+      if (gCreem.__processedCreemEvents!.has(dedupEventId)) {
+        return NextResponse.json({ received: true, duplicate: true });
+      }
+      if (gCreem.__processedCreemEvents!.size > 5000) gCreem.__processedCreemEvents!.clear();
+      gCreem.__processedCreemEvents!.add(dedupEventId);
+    }
     const eventType = payload?.eventType || payload?.event_type || payload?.type || "checkout.completed";
     const obj = payload?.object || payload?.data || payload;
 

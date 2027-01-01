@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildSuperAdminDemoBundle } from "@/lib/demoSeeder";
+import { requireSuperAdmin } from "@/lib/apiAuth";
 import {
   provisionTenantCluster,
   readClusterCollection,
@@ -39,6 +40,8 @@ async function findSupabaseUserByEmail(email: string) {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireSuperAdmin(request);
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const body = await request.json().catch(() => ({}));
     const targetEmail = String(body.email || "admin@beraxis.online").trim().toLowerCase();

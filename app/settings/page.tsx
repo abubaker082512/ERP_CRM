@@ -1453,9 +1453,13 @@ export default function SettingsPage() {
                     setInviting(true);
                     try {
                       const roleDef = customRoles.find((r) => r.name === inviteRole);
+                      const token = typeof window !== "undefined" ? localStorage.getItem("token") : "";
                       const res = await fetch("/api/admin/users", {
                         method: "POST",
-                        headers: { "Content-Type": "application/json" },
+                        headers: {
+                          "Content-Type": "application/json",
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
                         body: JSON.stringify({
                           email: inviteEmail.trim(),
                           name: inviteName.trim() || inviteEmail.split("@")[0],

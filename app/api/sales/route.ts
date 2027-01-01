@@ -159,11 +159,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: true, clusterId, order: found });
   }
 
+  const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+  const limit = Math.min(500, Math.max(1, parseInt(searchParams.get("limit") || "500", 10) || 500));
+  const paginatedOrders = orders.slice((page - 1) * limit, page * limit);
+
   return NextResponse.json(
     {
       success: true,
       clusterId,
-      orders,
+      orders: paginatedOrders,
+      totalCount: orders.length,
+      page,
+      limit,
       pricelists,
       returns,
       posOrders,

@@ -24,14 +24,30 @@ export interface ClusterManifest {
 
 const g = globalThis as unknown as {
   __beraxisBucketReady?: boolean;
-  __beraxisClusterMemCache?: Map<string, any>;
+  __beraxisClusterMemCache?: Map<string, { value: any; expiresAt: number }>;
 };
 
 if (!g.__beraxisClusterMemCache) {
-  g.__beraxisClusterMemCache = new Map<string, any>();
+  g.__beraxisClusterMemCache = new Map();
 }
 
 const memCache = g.__beraxisClusterMemCache;
+const MEM_CACHE_TTL_MS = 30_000;
+
+function setMemCache(key: string, value: any) {
+  if (memCache.size > 500) memCache.clear();
+  memCache.set(key, { value, expiresAt: Date.now() + MEM_CACHE_TTL_MS });
+}
+
+function getMemCache<T>(key: string): T | null {
+  const hit = memCache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    memCache.delete(key);
+    return null;
+  }
+  return hit.value as T;
+}
 
 function getLocalBaseDir(): string {
   const tmpBase = process.env.VERCEL ? "/tmp/beraxis_clusters" : path.join(process.cwd(), ".beraxis_clusters");
@@ -146,6 +162,7 @@ async function readVaultJson<T>(objectPath: string): Promise<T | null> {
             Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
             "Cache-Control": "no-cache",
           },
+          signal: AbortSignal.timeout(8000),
           cache: "no-store",
         }
       );
@@ -153,7 +170,7 @@ async function readVaultJson<T>(objectPath: string): Promise<T | null> {
         const text = await res.text();
         if (text) {
           const parsed = JSON.parse(text) as T;
-          memCache.set(cleanPath, parsed);
+          setMemCache(cleanPath, parsed);
           return parsed;
         }
       }
@@ -166,23 +183,19 @@ async function readVaultJson<T>(objectPath: string): Promise<T | null> {
     if (fs.existsSync(fullLocal)) {
       const raw = fs.readFileSync(fullLocal, "utf-8");
       const parsed = JSON.parse(raw) as T;
-      memCache.set(cleanPath, parsed);
+      setMemCache(cleanPath, parsed);
       return parsed;
     }
   } catch {}
 
-  // 3. In-process fallback
-  if (memCache.has(cleanPath)) {
-    return memCache.get(cleanPath) as T;
-  }
-
-  return null;
+  // 3. In-process fallback (with TTL)
+  return getMemCache<T>(cleanPath);
 }
 
 async function writeVaultJson<T>(objectPath: string, data: T): Promise<boolean> {
   const cleanPath = objectPath.replace(/^\/+/, "");
   const serialized = JSON.stringify(data);
-  memCache.set(cleanPath, data);
+  setMemCache(cleanPath, data);
 
   // Always mirror to local cluster folder for sub-ms local dev & backup
   try {
@@ -208,6 +221,7 @@ async function writeVaultJson<T>(objectPath: string, data: T): Promise<boolean> 
             "x-upsert": "true",
           },
           body: serialized,
+          signal: AbortSignal.timeout(8000),
         }
       );
       return res.ok;

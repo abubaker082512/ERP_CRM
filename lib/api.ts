@@ -52,6 +52,7 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}) {
     const config: RequestInit = {
         ...options,
         headers,
+        signal: options.signal ?? AbortSignal.timeout(15000),
     };
 
     const finalUrl = `${baseUrl}${path}`;
