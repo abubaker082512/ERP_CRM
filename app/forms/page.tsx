@@ -30,11 +30,8 @@ import * as XLSX from "xlsx";
 import { useBranchContext } from "@/lib/branchContext";
 import { useTheme } from "@/lib/themeContext";
 import UniversalBranchSwitcher from "@/components/shared/UniversalBranchSwitcher";
-import {
-  CALL_CENTER_CARRIERS,
-  type PublicFormDef,
-  type PublicFormField,
-} from "@/app/api/public-forms/route";
+import { CALL_CENTER_CARRIERS } from "@/lib/publicFormConstants";
+import type { PublicFormDef, PublicFormField } from "@/app/api/public-forms/route";
 
 export default function PublicFormsPage() {
   const { branches, activeBranch, getEntityStorageKey } = useBranchContext();

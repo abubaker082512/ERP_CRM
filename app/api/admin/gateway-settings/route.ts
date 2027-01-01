@@ -4,8 +4,6 @@ import fs from "fs";
 import path from "path";
 import { loadGatewayConfig, GatewayConfig, getStripeSecretKey } from "@/lib/gatewayConfig";
 
-export { loadGatewayConfig, type GatewayConfig };
-
 const CONFIG_FILE_PATH = path.join(process.cwd(), "scratch", "gateway_config.json");
 const ENV_LOCAL_PATH = path.join(process.cwd(), ".env.local");
 

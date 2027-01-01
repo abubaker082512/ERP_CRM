@@ -73,7 +73,7 @@ export interface POSShiftRecord {
   closedAt?: string;
 }
 
-export const DEFAULT_RESTAURANT_TABLES: RestaurantTableRecord[] = [
+const DEFAULT_RESTAURANT_TABLES: RestaurantTableRecord[] = [
   { id: "TBL-1", number: "Table 1", zone: "Main Hall", seats: 2, status: "available", waiter: "Alex" },
   { id: "TBL-2", number: "Table 2", zone: "Main Hall", seats: 4, status: "available", waiter: "Alex" },
   { id: "TBL-3", number: "Table 3", zone: "Main Hall", seats: 4, status: "available", waiter: "Sara" },

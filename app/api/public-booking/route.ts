@@ -62,7 +62,7 @@ function formatHourMinuteTo12h(hour: number, minute: number): string {
   return `${String(h12).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${period}`;
 }
 
-export function parseDateAndSlotToRange(
+function parseDateAndSlotToRange(
   dateStr: string,
   slotLabel: string,
   durationMin: number,

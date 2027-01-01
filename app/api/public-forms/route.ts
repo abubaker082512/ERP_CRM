@@ -8,6 +8,7 @@ import {
   verifyClusterAccess,
 } from "@/lib/tenantClusterDb";
 import { runAutomationTrigger } from "@/lib/automationsEngine";
+import { CALL_CENTER_CARRIERS } from "@/lib/publicFormConstants";
 
 export const dynamic = "force-dynamic";
 
@@ -20,29 +21,7 @@ const sbHeaders = {
   "Content-Type": "application/json",
 };
 
-export const CALL_CENTER_CARRIERS: string[] = [
-  "Mutual of Omaha",
-  "Aetna / Accendo (CVS)",
-  "American Amicable",
-  "Prosperity Life",
-  "Royal Neighbors of America",
-  "Aflac",
-  "Transamerica",
-  "Guarantee Trust Life (GTL)",
-  "Gerber Life",
-  "Foresters Financial",
-  "Corebridge (AIG)",
-  "Sentinel Security Life",
-  "Baltimore Life",
-  "Great Western",
-  "Liberty Bankers Life",
-  "Senior Life",
-  "Occidental Life",
-  "Kemper Life",
-  "Family Benefit Life",
-  "SBLI",
-  "Cigna",
-];
+// CALL_CENTER_CARRIERS moved to @/lib/publicFormConstants
 
 export interface PublicFormField {
   id: string;
